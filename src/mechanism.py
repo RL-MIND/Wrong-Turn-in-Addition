@@ -44,11 +44,7 @@ def main(stage=None):
         help="Mining safety budget, including original pool; increase on resume if quotas remain incomplete",
     )
     parser.add_argument("--no-figures", action="store_true")
-    parser.add_argument(
-        "--routing-only",
-        action="store_true",
-        help="Plot Fig. 5 from existing sources.json and summary/routing_sources.csv without rerunning experiments",
-    )
+    parser.add_argument("--routing-only", action="store_true")
     args = parser.parse_args()
     if args.routing_only and args.stage != "summarize":
         parser.error("--routing-only is available only for plotting")

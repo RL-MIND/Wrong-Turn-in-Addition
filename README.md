@@ -61,7 +61,7 @@ The repository includes `data/raw/num3len10-100000-plus-91113.pkl`: 91,113 candi
 
 The table describes the first-error cohort. A separate correct-control cohort starts with a naturally correct prefix; its A digit is an intervention. Both cohorts use the correct prefix before the target. C must be naturally correct through the target position.
 
-Counterfactuals change only lower-significance operand digits, preserve the target raw sum and all non-target answer digits, and change the incoming carry by one. Sources and their operand permutations are disjoint across positions and cohorts. 
+Counterfactuals change only lower-significance operand digits, preserve the target raw sum and all non-target answer digits, and change the incoming carry by one. 
 
 The default configuration uses target positions 0, 1, 3, 6 and 9, with 200 sources per applicable cohort/position/carry transition: 7,200 matched sources and 21,600 A/B/C rows. Position 1 is the main experiment. Details are in [config.json](src/wrong_turn/mechanism/config.json) and [sampling.py](src/wrong_turn/mechanism/sampling.py).
 
@@ -93,12 +93,7 @@ This uses the saved cases for carry interventions, component/head scans, target-
 python src/plot.py
 ```
 
-This aggregates the measurements and writes tables and figures to `results/mechanism/summary/`. Plotting does not load the model.
-
 ### Step 4 — Run correction experiments
-
-Correction is evaluated separately on 1,000 held-out questions, not the selected mechanism cases. Supply a test-question JSON file or supported pickle:
-
 ```bash
 python src/correction.py \
   --model qwen3_4b \
@@ -111,10 +106,15 @@ python src/correction.py \
 | Method | Description |
 | --- | --- |
 | `original` | Full-vocabulary greedy decoding |
+| `re_prompting` | One retry triggered by disagreement with a target-state MLP |
+| `steering` | Final-decoder-block steering with a trained linear probe |
+| `target_state` | Digit replacement using a target-state MLP |
+| `dual_stream` | Correction using raw-sum and carry-potential probes |
+| `next_state` | Digit prediction from the state after one greedy read-back |
 | `entropy_only` | Entropy-based candidate selection |
-| `route` | Mechanism-guided correction with independent candidate read-backs |
+| `route` | Route+Entropy or Recurrent+Entropy, selected by model profile |
 
-Other model profiles and supervised baselines are implemented in `src/wrong_turn/`. Supervised baselines require separate training features; the included candidate pool is not a prepared training or test split.
+
 
 ---
 
@@ -137,32 +137,17 @@ Other model profiles and supervised baselines are implemented in `src/wrong_turn
 
 ```text
 data/cases/
-├── sources.json
-├── cells.csv
-└── coverage.csv
+├── sources.json       # Source questions and matched counterfactuals
+├── cells.csv          # A/B/C conditions for each source
+└── coverage.csv       # Sample counts by cohort, position, and carry transition
+
 results/mechanism/
-├── experiments/
-└── summary/
-    ├── endpoint_summary.csv
-    ├── claim1_group_comparison.csv
-    ├── routing_sources.csv
-    └── figures/
+├── experiments/       # Intervention results
+└── summary/           # Aggregated measurements
+    └── figures/       # Mechanism plots
 ```
 
-`sources.json` stores source questions and matched counterfactuals; `cells.csv` records the A/B/C conditions. `coverage.csv` shows the selected counts for each cohort, position and carry transition.
-
-| Figure | Phenomenon to examine |
-| --- | --- |
-| `claim1_margin_pos{p}.png` | Carry-sensitive effects on target-digit decisions in first-error and correct-control cohorts. |
-| `claim1_steering_pos{p}.png` | Error rescue or induction as intervention strength changes. |
-| `claim2_components_pos{p}_{cohort}.png` | Where read-back changes subsequent computation. |
-| `claim2_heads_pos{p}_{cohort}.png` | Late-head contributions to routing. |
-| `claim2_edge_pos{p}_{cohort}.png`, `claim3_qkv_pos{p}_{cohort}.png` | Causal effects of target-edge and Q/K/V substitutions. |
-| `claim3_baseline_pos{p}_{cohort}.png` | A/B/C differences in next-digit margins and predictive entropy. |
-
-Here `{p}` is the target position and `{cohort}` is `first_error` or `correct`. Start with position 1, then compare supplemental positions. The paper predicts carry-sensitive target control, localized read-back routing, and lower margins/higher entropy for arithmetically incompatible branches. Compare these using the measured means and uncertainty intervals.
-
-The current plotting pipeline covers these mechanism comparisons. Routing-address layouts, paired geometry/UMAP and probe-separability panels are not yet integrated into this entry point.
+For the main experiment, start with the position-1 plots in `results/mechanism/summary/figures/`.
 
 ---
 
