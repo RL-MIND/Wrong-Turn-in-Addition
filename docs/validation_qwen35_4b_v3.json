@@ -1,0 +1,260 @@
+{
+  "status": "passed",
+  "model": "qwen35_4b",
+  "physical_gpu": "0",
+  "evidence": {
+    "model_key": "qwen35_4b",
+    "config_sha256": "ddc63e1c717afa86c865bb5e01313d89d72bb53b97ad4a8a03ba8510c0621670",
+    "gpu_name": "NVIDIA GeForce RTX 3090",
+    "candidate_checks": [
+      {
+        "candidate": 4,
+        "cache_isolation_and_capture_identity": true,
+        "innovation_energy": {
+          "29": 18.335474014282227,
+          "30": 5.667459487915039,
+          "31": 6.688085556030273
+        },
+        "native_state_update": {
+          "29": {
+            "state_max_abs_error": 0.0,
+            "state_matches": true,
+            "energy_from_formula": 18.335474014282227,
+            "energy_from_native_state_update": 18.335474014282227,
+            "energy_comparison_well_conditioned": true,
+            "energy_matches": true
+          },
+          "30": {
+            "state_max_abs_error": 0.0,
+            "state_matches": true,
+            "energy_from_formula": 5.667459487915039,
+            "energy_from_native_state_update": 5.6674604415893555,
+            "energy_comparison_well_conditioned": true,
+            "energy_matches": true
+          },
+          "31": {
+            "state_max_abs_error": 0.0,
+            "state_matches": true,
+            "energy_from_formula": 6.688085556030273,
+            "energy_from_native_state_update": 6.68808650970459,
+            "energy_comparison_well_conditioned": true,
+            "energy_matches": true
+          }
+        },
+        "entropy": {
+          "max_abs_error": 0.008234381675720215,
+          "atol": 0.05,
+          "rtol": 0.01,
+          "passed": true
+        }
+      },
+      {
+        "candidate": 3,
+        "cache_isolation_and_capture_identity": true,
+        "innovation_energy": {
+          "29": 18.499855041503906,
+          "30": 5.924970626831055,
+          "31": 13.426065444946289
+        },
+        "native_state_update": {
+          "29": {
+            "state_max_abs_error": 0.0,
+            "state_matches": true,
+            "energy_from_formula": 18.499855041503906,
+            "energy_from_native_state_update": 18.499855041503906,
+            "energy_comparison_well_conditioned": true,
+            "energy_matches": true
+          },
+          "30": {
+            "state_max_abs_error": 0.0,
+            "state_matches": true,
+            "energy_from_formula": 5.924970626831055,
+            "energy_from_native_state_update": 5.924973011016846,
+            "energy_comparison_well_conditioned": true,
+            "energy_matches": true
+          },
+          "31": {
+            "state_max_abs_error": 0.0,
+            "state_matches": true,
+            "energy_from_formula": 13.426065444946289,
+            "energy_from_native_state_update": 13.426065444946289,
+            "energy_comparison_well_conditioned": true,
+            "energy_matches": true
+          }
+        },
+        "entropy": {
+          "max_abs_error": 0.017287731170654297,
+          "atol": 0.05,
+          "rtol": 0.01,
+          "passed": true
+        }
+      },
+      {
+        "candidate": 5,
+        "cache_isolation_and_capture_identity": true,
+        "innovation_energy": {
+          "29": 19.229949951171875,
+          "30": 5.879731178283691,
+          "31": 8.490711212158203
+        },
+        "native_state_update": {
+          "29": {
+            "state_max_abs_error": 0.0,
+            "state_matches": true,
+            "energy_from_formula": 19.229949951171875,
+            "energy_from_native_state_update": 19.229949951171875,
+            "energy_comparison_well_conditioned": true,
+            "energy_matches": true
+          },
+          "30": {
+            "state_max_abs_error": 0.0,
+            "state_matches": true,
+            "energy_from_formula": 5.879731178283691,
+            "energy_from_native_state_update": 5.879732131958008,
+            "energy_comparison_well_conditioned": true,
+            "energy_matches": true
+          },
+          "31": {
+            "state_max_abs_error": 0.0,
+            "state_matches": true,
+            "energy_from_formula": 8.490711212158203,
+            "energy_from_native_state_update": 8.490711212158203,
+            "energy_comparison_well_conditioned": true,
+            "energy_matches": true
+          }
+        },
+        "entropy": {
+          "max_abs_error": 0.0028934478759765625,
+          "atol": 0.05,
+          "rtol": 0.01,
+          "passed": true
+        }
+      }
+    ],
+    "decoder_layers": 32,
+    "model_class": "Qwen3_5ForCausalLM",
+    "weight_dtype": "torch.bfloat16",
+    "native_final_projection": {
+      "max_abs_error": 0.0,
+      "atol": 0.05,
+      "rtol": 0.01,
+      "passed": true
+    },
+    "original": [
+      "1",
+      "4",
+      "5",
+      "5",
+      "9",
+      "7",
+      "4",
+      "0",
+      "0",
+      "9",
+      "1",
+      "4",
+      "5",
+      "5",
+      "9",
+      "6"
+    ],
+    "route": [
+      "1",
+      "4",
+      "5",
+      "5",
+      "9",
+      "7",
+      "3",
+      "9",
+      "9",
+      "9",
+      "1",
+      "4",
+      "5",
+      "5",
+      "9",
+      "6"
+    ],
+    "greedy_full_prefix": [
+      "1",
+      "4",
+      "5",
+      "5",
+      "9",
+      "7",
+      "4",
+      "0",
+      "0",
+      "9",
+      "1",
+      "4",
+      "5",
+      "5",
+      "9",
+      "6"
+    ],
+    "greedy_cache_matches_full_replay": true
+  },
+  "runtime_source_evidence": [
+    {
+      "module": "transformers.models.qwen3_5.modeling_qwen3_5",
+      "name": "l2norm",
+      "signature": "(x: torch.FloatTensor, dim: int = -1, eps: float = 1e-06)",
+      "sha256": "6bfc53d1a491d0ae3856b85cb7fde1ea2198d5e3ed427953652cf2ede696e6fd"
+    },
+    {
+      "module": "transformers.models.qwen3_5.modeling_qwen3_5",
+      "name": "torch_recurrent_gated_delta_rule",
+      "signature": "(query, key, value, g, beta, initial_state, output_final_state, use_qk_l2norm_in_kernel=False)",
+      "sha256": "deb51ab402b0127b55e20faf565c33f06ff6b85735d729e4ec33d26751a5cea4"
+    }
+  ],
+  "scope": "One synthetic question, PyTorch recurrent fallback; not full reproduction accuracy or fused-kernel validation",
+  "versions": {
+    "torch": "2.11.0+cu128",
+    "transformers": "5.13.0",
+    "accelerate": "1.14.0",
+    "numpy": "2.2.6",
+    "h5py": "3.12.1",
+    "matplotlib": "3.10.9"
+  },
+  "source_sha256": {
+    "scripts/mechanism.py": "58acb54a8481c42c6ff7b3b8cee72fc591717696ea5e66492e693b9eb8978798",
+    "scripts/organize_data.py": "04fc172be78e610972b8e1d9f7e366b33fa8d33b3cb88800134346e27d8afb6e",
+    "scripts/validate_adapters.py": "159acbbeea90ec87ec400e59062626721df28f4ff471398decfd185a2510dd69",
+    "scripts/validate_release.py": "944e717ed82c4d11c718d8bfb74b7102dd7b4fbae9f039d9d673e2c0bab5516b",
+    "src/wrong_turn/__init__.py": "f6f484b6150e6b99b5b14dc0e001a6308509fcca78e5d605ceeed9364d772ff3",
+    "src/wrong_turn/__main__.py": "863a71b2accb3be507da2399ec68af1ce6fc51944b2e4c7d4828a24955b2691a",
+    "src/wrong_turn/baselines/__init__.py": "9f56e761d79bfdb34304a012586cb04d16b435ef6130091a97702e559260a2f2",
+    "src/wrong_turn/baselines/common.py": "aa427dd85f5a283e47462ce4d73115177c8581da87dab9c8dd37a9f169283d8f",
+    "src/wrong_turn/baselines/engine.py": "f5b7d68b8569b1e97a36531aa2e1b4a1d6f70d94d33b1323e9b1fcccae3c7a80",
+    "src/wrong_turn/baselines/evaluate.py": "32cfbdc8d139f0d3f3eb578ed0e55f679ce063ad5a2e5fe2aa35453088a63f7a",
+    "src/wrong_turn/baselines/probes.py": "39e42b5a22e1820e391e483df5a687d5b92e24175a37b1e755b6a8054033f434",
+    "src/wrong_turn/baselines/prompt.py": "2bd7522ab7462ea77de9836bde953390820f3661af34e41d150602c5ff658cd0",
+    "src/wrong_turn/catalog.py": "b6c57306683ab3e64f16f60c38f2141988dabb944a878ef4f770d784b8a1d222",
+    "src/wrong_turn/correction.py": "5a1960b4553551b117c9fb373e7b11ad44fdfa3c186c3d6a6a3815da2198ccfd",
+    "src/wrong_turn/data.py": "89f06a54367c3dc49d9cc8aca1e7c588c094b01d897eeef6609f8ceffba37357",
+    "src/wrong_turn/datasets.py": "b138b881a449f37ff56432d3ed851b232921a8c1d5c13da1cd3be05523f82a15",
+    "src/wrong_turn/geometry.py": "664f8b52fd2ff2035042f426dfbdc9845a6908a29e4147be6339980a423d8a73",
+    "src/wrong_turn/mechanism/__init__.py": "9f56e761d79bfdb34304a012586cb04d16b435ef6130091a97702e559260a2f2",
+    "src/wrong_turn/mechanism/measurements.py": "3a9f0be6b87246850fa997400a5c9cfe89965e2a532152e39333918ac7420fb5",
+    "src/wrong_turn/mechanism/mining.py": "d117d246fb1fb29042849edb392e92c17adb7ead0e4c0394bbde6b97002c50c5",
+    "src/wrong_turn/mechanism/model.py": "51982b170deef76d3fca160c76603217e5479e32f3fefdae8ff18dba50e91690",
+    "src/wrong_turn/mechanism/provenance.py": "96db3b205f9c37a5d8bcf9e1659776a4fe82b65307cdf0c8799ea7944f9394e9",
+    "src/wrong_turn/mechanism/sampling.py": "652a8acdd8598c2263cda7cde6e00df6b4d369f531bbf9b528cf47a9354879f7",
+    "src/wrong_turn/mechanism/summary.py": "ce4c2a0dfd25962db95e3197d98a24f1dd1cb6669b1d6ffd521b2326514e338b",
+    "src/wrong_turn/mechanism/workers.py": "6b5486c95d93aa6765ade51f95bdd0afbf12a03fca3f537b0508343224ffd9ab",
+    "src/wrong_turn/plots.py": "b7baac451c172d8e21fefc7d15c4525a7446280dd870afe51d28f2bd59b6954e",
+    "src/wrong_turn/portable.py": "415988b88030a2eddded9c108ce4f905be5e2e9e4a09ce4e5a0cde503c366f28",
+    "src/wrong_turn/protocol.py": "268985660fb6fd221937f975e6100e29db05c173b59277014e1db3d1a9d0e5d8",
+    "src/wrong_turn/recurrent.py": "ed4f6c240f70034e9a602c2544fcc84b7487604c895a12a2144215f8150916b8",
+    "src/wrong_turn/routing.py": "5657c979d70f5c671377e020ecc0f3a04b1cb97533c193d163b592371ee5c0e3",
+    "src/wrong_turn/validation.py": "63d52f1a53413347585867457d3599b9e7eb3cdf0503799149eea439b2ce66f6",
+    "tests/test_adapter_runner.py": "99d72a8a06f1be0033d8333af79e72f49e50c3c27d491c6cb779e9aa0914b980",
+    "tests/test_adapters.py": "c6bf0a9aea21903ebdd029de9b489ca9dcd984269355435afda77e5922040c91",
+    "tests/test_datasets.py": "0af3726e119969164aa05457645af9b2e9eb3781e2bc83568071d5036114864c",
+    "tests/test_protocol.py": "ff05a13a3cbdbf392a6f6fe8be64096b8b71acc00deaea01633ddddf55ce3ed4",
+    "tests/test_release.py": "70300cce7a719f086d6af91f2b0b6096e465dc0fd1a46ae14b36a7f3cf5f415c"
+  }
+}

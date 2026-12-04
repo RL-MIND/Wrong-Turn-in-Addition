@@ -1,0 +1,219 @@
+{
+  "protocol": "paper_release_v1",
+  "positions": [
+    0,
+    1,
+    3,
+    6,
+    9
+  ],
+  "model": "Qwen3-4B-Instruct-2507",
+  "architecture": {
+    "model_type": "qwen3",
+    "num_hidden_layers": 36,
+    "num_attention_heads": 32,
+    "num_key_value_heads": 8,
+    "hidden_size": 2560
+  },
+  "operand_digits": 10,
+  "answer_digits": 11,
+  "cohorts": [
+    "first_error",
+    "correct"
+  ],
+  "carry_transitions": [
+    [
+      0,
+      1
+    ],
+    [
+      1,
+      0
+    ],
+    [
+      1,
+      2
+    ],
+    [
+      2,
+      1
+    ]
+  ],
+  "quota_per_cohort_position_transition": 200,
+  "pos0_excluded_transitions": [
+    [
+      0,
+      1
+    ],
+    [
+      1,
+      0
+    ]
+  ],
+  "correct_definition": "natural generation correct through the target position",
+  "case_c_definition": "strict DPCF; natural generation correct through the target position",
+  "case_a_correct_cohort": "target digit intervention on a prefix-correct source",
+  "source_disjoint_across_positions_and_cohorts": true,
+  "case_c_edit": "two or three operands in the same carry-producing column only",
+  "suffix_compensation": false,
+  "head_based_sample_selection": false,
+  "sampling_seed": 20260916,
+  "supplemental_pool": "uniform independent natural 10-digit operands, fixed seed, provenance recorded",
+  "prompt": "Calculate {question}. Only output a number. Don't output commas.",
+  "assistant_prefix": "{question} = ",
+  "enable_thinking": false,
+  "generation": {
+    "max_new_tokens": 32,
+    "do_sample": false,
+    "full_vocabulary": true
+  },
+  "claim1": {
+    "prompt_boundary": "before target digit",
+    "margin": "logit(C_target_GT) - logit(original_target_GT)",
+    "margin_symbols": {
+      "d_t_GT": "original_answer[target_position]",
+      "d_prime_t_GT": "flip_answer[target_position] = Case_A_input_digit = Case_C_input_digit"
+    },
+    "delta_margin": "margin_patched - margin_original; both evaluated on the original pre-target prompt using the same two GT digits",
+    "patch_direction": "C_to_original",
+    "component_kind": "module_output_before_residual_addition",
+    "layers_one_based": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31,
+      32,
+      33,
+      34,
+      35,
+      36
+    ],
+    "components": [
+      "attention",
+      "mlp"
+    ],
+    "rescue_cohort": "first_error",
+    "induction_cohort": "correct",
+    "lambdas": [
+      0,
+      0.1,
+      0.2,
+      0.3,
+      0.4,
+      0.5
+    ],
+    "steering_sites": [
+      {
+        "layer": 24,
+        "kind": "attention"
+      },
+      {
+        "layer": 34,
+        "kind": "mlp"
+      },
+      {
+        "layer": 36,
+        "kind": "mlp"
+      }
+    ]
+  },
+  "claim2": {
+    "prompt_boundary": "after target digit read-in",
+    "components": [
+      "attention",
+      "mlp"
+    ],
+    "scan_all_layers": true,
+    "scan_all_L34_heads": true,
+    "head_scan_modes": [
+      "full_pattern"
+    ],
+    "head_pattern_directions": [
+      "A_from_B",
+      "B_from_A"
+    ],
+    "routing_layer_one_based": 34,
+    "heads_zero_based": [
+      24,
+      27
+    ],
+    "head_groups": [
+      [
+        24
+      ],
+      [
+        27
+      ],
+      [
+        24,
+        27
+      ]
+    ],
+    "routing_edge": "q[-1] dot k[-2] after reading target digit",
+    "route_candidates": "d and two modulo-10 neighbors",
+    "argmax_ties": "report complete argmax set; do not choose a head arbitrarily",
+    "raw_sum_flip": false,
+    "pos0": "no routing address, no single-edge intervention"
+  },
+  "claim3": {
+    "endpoints": [
+      "next_gt_margin",
+      "vocabulary_entropy"
+    ],
+    "next_gt_margin": "GT digit logit minus greatest other digit logit",
+    "entropy": "float32 full-vocabulary Shannon entropy in nats",
+    "baseline_cases": [
+      "A",
+      "B",
+      "C"
+    ],
+    "qkv_interventions": [
+      "A_Q_from_B",
+      "B_Q_from_A",
+      "A_K_from_C",
+      "C_K_from_A",
+      "A_V_from_B",
+      "B_V_from_A",
+      "A_V_from_C",
+      "C_V_from_A",
+      "A_Q_from_B_freeze_edge",
+      "A_K_from_C_freeze_edge"
+    ],
+    "pos0": "Q interventions only",
+    "error_basin": false
+  },
+  "inference_time_correction": false,
+  "bootstrap_unit": "source within position/cohort/carry stratum",
+  "bootstrap_repeats": 5000,
+  "bootstrap_seed": 20260917,
+  "primary_position": 1,
+  "report_all_positions_separately": true,
+  "incomplete_quota_policy": "fail with coverage report; never reduce quotas"
+}

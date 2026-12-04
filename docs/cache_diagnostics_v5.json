@@ -1,0 +1,706 @@
+{
+  "scope": "Partial v5 diagnostics on one synthetic question per model; not release validation or paper reproduction.",
+  "status": "failed",
+  "source_sha256": {
+    "scripts/mechanism.py": "58acb54a8481c42c6ff7b3b8cee72fc591717696ea5e66492e693b9eb8978798",
+    "scripts/organize_data.py": "04fc172be78e610972b8e1d9f7e366b33fa8d33b3cb88800134346e27d8afb6e",
+    "scripts/validate_adapters.py": "f8ec4ed047be920bf65083690dad781fbaa64d8d3fc1d83f1146a5b5f7fb261d",
+    "scripts/validate_release.py": "944e717ed82c4d11c718d8bfb74b7102dd7b4fbae9f039d9d673e2c0bab5516b",
+    "src/wrong_turn/__init__.py": "f6f484b6150e6b99b5b14dc0e001a6308509fcca78e5d605ceeed9364d772ff3",
+    "src/wrong_turn/__main__.py": "863a71b2accb3be507da2399ec68af1ce6fc51944b2e4c7d4828a24955b2691a",
+    "src/wrong_turn/baselines/__init__.py": "9f56e761d79bfdb34304a012586cb04d16b435ef6130091a97702e559260a2f2",
+    "src/wrong_turn/baselines/common.py": "aa427dd85f5a283e47462ce4d73115177c8581da87dab9c8dd37a9f169283d8f",
+    "src/wrong_turn/baselines/engine.py": "69033c3666d22361738326809b50886708267fd3836ba39d6a7642b28c3e6101",
+    "src/wrong_turn/baselines/evaluate.py": "32cfbdc8d139f0d3f3eb578ed0e55f679ce063ad5a2e5fe2aa35453088a63f7a",
+    "src/wrong_turn/baselines/precision.py": "a92aac8d1fee3db904e188f2a0af9673fd4b57a58715076eda654faddf98e16b",
+    "src/wrong_turn/baselines/probes.py": "39e42b5a22e1820e391e483df5a687d5b92e24175a37b1e755b6a8054033f434",
+    "src/wrong_turn/baselines/prompt.py": "2bd7522ab7462ea77de9836bde953390820f3661af34e41d150602c5ff658cd0",
+    "src/wrong_turn/cache_diagnostics.py": "ab5c0026a931a5a80ac4037c77b27b4a7d09ea3711560624ab2bd156b5d10af5",
+    "src/wrong_turn/catalog.py": "b6c57306683ab3e64f16f60c38f2141988dabb944a878ef4f770d784b8a1d222",
+    "src/wrong_turn/correction.py": "5a1960b4553551b117c9fb373e7b11ad44fdfa3c186c3d6a6a3815da2198ccfd",
+    "src/wrong_turn/data.py": "89f06a54367c3dc49d9cc8aca1e7c588c094b01d897eeef6609f8ceffba37357",
+    "src/wrong_turn/datasets.py": "b138b881a449f37ff56432d3ed851b232921a8c1d5c13da1cd3be05523f82a15",
+    "src/wrong_turn/geometry.py": "664f8b52fd2ff2035042f426dfbdc9845a6908a29e4147be6339980a423d8a73",
+    "src/wrong_turn/mechanism/__init__.py": "9f56e761d79bfdb34304a012586cb04d16b435ef6130091a97702e559260a2f2",
+    "src/wrong_turn/mechanism/measurements.py": "3a9f0be6b87246850fa997400a5c9cfe89965e2a532152e39333918ac7420fb5",
+    "src/wrong_turn/mechanism/mining.py": "d117d246fb1fb29042849edb392e92c17adb7ead0e4c0394bbde6b97002c50c5",
+    "src/wrong_turn/mechanism/model.py": "51982b170deef76d3fca160c76603217e5479e32f3fefdae8ff18dba50e91690",
+    "src/wrong_turn/mechanism/provenance.py": "96db3b205f9c37a5d8bcf9e1659776a4fe82b65307cdf0c8799ea7944f9394e9",
+    "src/wrong_turn/mechanism/sampling.py": "652a8acdd8598c2263cda7cde6e00df6b4d369f531bbf9b528cf47a9354879f7",
+    "src/wrong_turn/mechanism/summary.py": "ce4c2a0dfd25962db95e3197d98a24f1dd1cb6669b1d6ffd521b2326514e338b",
+    "src/wrong_turn/mechanism/workers.py": "6b5486c95d93aa6765ade51f95bdd0afbf12a03fca3f537b0508343224ffd9ab",
+    "src/wrong_turn/plots.py": "b7baac451c172d8e21fefc7d15c4525a7446280dd870afe51d28f2bd59b6954e",
+    "src/wrong_turn/portable.py": "415988b88030a2eddded9c108ce4f905be5e2e9e4a09ce4e5a0cde503c366f28",
+    "src/wrong_turn/protocol.py": "268985660fb6fd221937f975e6100e29db05c173b59277014e1db3d1a9d0e5d8",
+    "src/wrong_turn/recurrent.py": "ed4f6c240f70034e9a602c2544fcc84b7487604c895a12a2144215f8150916b8",
+    "src/wrong_turn/routing.py": "5657c979d70f5c671377e020ecc0f3a04b1cb97533c193d163b592371ee5c0e3",
+    "src/wrong_turn/validation.py": "67716f6a14f1b119388a904673ccddcaf881d079819eb7229092d64297991266",
+    "tests/test_adapter_runner.py": "b9960e0db3b6e1635af59de09a96a783b1ed6a964af289d3a916db5f36651522",
+    "tests/test_adapters.py": "c6bf0a9aea21903ebdd029de9b489ca9dcd984269355435afda77e5922040c91",
+    "tests/test_cache_diagnostics.py": "171c10371282373ea2233c92930777b6e6cab989ef13bce6531ddb76dae55723",
+    "tests/test_datasets.py": "0af3726e119969164aa05457645af9b2e9eb3781e2bc83568071d5036114864c",
+    "tests/test_precision.py": "88dc4c7f8a39a8b6cc19b381c3f58ba09fe9c67c2433cf22336c1d2e9e34b249",
+    "tests/test_protocol.py": "ff05a13a3cbdbf392a6f6fe8be64096b8b71acc00deaea01633ddddf55ce3ed4",
+    "tests/test_release.py": "70300cce7a719f086d6af91f2b0b6096e465dc0fd1a46ae14b36a7f3cf5f415c"
+  },
+  "versions": {
+    "torch": "2.11.0+cu128",
+    "transformers": "5.13.0",
+    "accelerate": "1.14.0",
+    "numpy": "2.2.6",
+    "h5py": "3.12.1",
+    "matplotlib": "3.10.9"
+  },
+  "models": {
+    "gemma3_4b": {
+      "status": "failed",
+      "raw_report_sha256": "58f027881ce9da05c0eedc74d51c3d0067c74e2fddc33919c4bc65137f0bc474",
+      "backend": "sdpa",
+      "decisions": {
+        "cached": [
+          4,
+          "low"
+        ],
+        "full_prefix": [
+          4,
+          "low"
+        ],
+        "match": true
+      },
+      "candidate_checks": [
+        {
+          "candidate": 4,
+          "independent_cache_identity": true,
+          "adapter_native_logits": {
+            "max_abs_error": 0.0,
+            "relative_l2_error": 0.0,
+            "atol": 0,
+            "rtol": 0,
+            "passed": true,
+            "exact": true
+          },
+          "adapter_native_entropy": {
+            "max_abs_error": 0.0,
+            "relative_l2_error": 0.0,
+            "atol": 1e-06,
+            "rtol": 1e-06,
+            "passed": true,
+            "exact": true
+          },
+          "entropy_layers": [
+            29,
+            30,
+            31,
+            32
+          ],
+          "entropy_values": {
+            "adapter_cached": [
+              0.005630465690046549,
+              0.00811213068664074,
+              6.60944715491496e-05,
+              0.0003351570921950042
+            ],
+            "native_cached": [
+              0.005630465690046549,
+              0.00811213068664074,
+              6.60944715491496e-05,
+              0.0003351570921950042
+            ],
+            "native_full_prefix": [
+              0.004594382829964161,
+              0.006702532060444355,
+              5.2418370614759624e-05,
+              0.00031527451938018203
+            ],
+            "adapter_full_prefix": [
+              0.004594382829964161,
+              0.006702532060444355,
+              5.2418370614759624e-05,
+              0.00031527451938018203
+            ]
+          },
+          "full_adapter_native_entropy": {
+            "max_abs_error": 0.0,
+            "relative_l2_error": 0.0,
+            "atol": 1e-06,
+            "rtol": 1e-06,
+            "passed": true,
+            "exact": true
+          },
+          "original_entropy_gate": {
+            "max_abs_error": 0.0014095986261963844,
+            "relative_l2_error": 0.2151389867067337,
+            "atol": 0.05,
+            "rtol": 0.01,
+            "passed": true,
+            "exact": false
+          },
+          "native_cached_full_logits": {
+            "max_abs_error": 0.5,
+            "relative_l2_error": 0.01939808763563633,
+            "atol": 0.05,
+            "rtol": 0.01,
+            "passed": false,
+            "exact": false
+          },
+          "next_token_ids": {
+            "cached": 236810,
+            "full_prefix": 236810
+          },
+          "heads": [
+            {
+              "layer": 31,
+              "head": 5,
+              "cached": 9.9375,
+              "full_prefix": 9.875,
+              "max_abs_error": 0.0625,
+              "relative_l2_error": 0.006329114083200693,
+              "atol": 0.05,
+              "rtol": 0.01,
+              "passed": true,
+              "exact": false
+            },
+            {
+              "layer": 31,
+              "head": 4,
+              "cached": 7.25,
+              "full_prefix": 7.25,
+              "max_abs_error": 0.0,
+              "relative_l2_error": 0.0,
+              "atol": 0.05,
+              "rtol": 0.01,
+              "passed": true,
+              "exact": true
+            }
+          ],
+          "status": "recorded"
+        },
+        {
+          "candidate": 3,
+          "independent_cache_identity": true,
+          "adapter_native_logits": {
+            "max_abs_error": 0.0,
+            "relative_l2_error": 0.0,
+            "atol": 0,
+            "rtol": 0,
+            "passed": true,
+            "exact": true
+          },
+          "adapter_native_entropy": {
+            "max_abs_error": 0.0,
+            "relative_l2_error": 0.0,
+            "atol": 1e-06,
+            "rtol": 1e-06,
+            "passed": true,
+            "exact": true
+          },
+          "entropy_layers": [
+            29,
+            30,
+            31,
+            32
+          ],
+          "entropy_values": {
+            "adapter_cached": [
+              0.11621858179569244,
+              0.8040589690208435,
+              0.12687371671199799,
+              2.708796977996826
+            ],
+            "native_cached": [
+              0.11621858179569244,
+              0.8040589690208435,
+              0.12687371671199799,
+              2.708796977996826
+            ],
+            "native_full_prefix": [
+              0.0982934907078743,
+              0.6763103604316711,
+              0.09341425448656082,
+              2.5551629066467285
+            ],
+            "adapter_full_prefix": [
+              0.0982934907078743,
+              0.6763103604316711,
+              0.09341425448656082,
+              2.5551629066467285
+            ]
+          },
+          "full_adapter_native_entropy": {
+            "max_abs_error": 0.0,
+            "relative_l2_error": 0.0,
+            "atol": 1e-06,
+            "rtol": 1e-06,
+            "passed": true,
+            "exact": true
+          },
+          "original_entropy_gate": {
+            "max_abs_error": 0.15363407135009766,
+            "relative_l2_error": 0.07684545964002609,
+            "atol": 0.05,
+            "rtol": 0.01,
+            "passed": false,
+            "exact": false
+          },
+          "native_cached_full_logits": {
+            "max_abs_error": 1.25,
+            "relative_l2_error": 0.024360930547118187,
+            "atol": 0.05,
+            "rtol": 0.01,
+            "passed": false,
+            "exact": false
+          },
+          "next_token_ids": {
+            "cached": 236819,
+            "full_prefix": 236819
+          },
+          "heads": [
+            {
+              "layer": 31,
+              "head": 5,
+              "cached": 9.0,
+              "full_prefix": 9.0625,
+              "max_abs_error": 0.0625,
+              "relative_l2_error": 0.006896551698446274,
+              "atol": 0.05,
+              "rtol": 0.01,
+              "passed": true,
+              "exact": false
+            },
+            {
+              "layer": 31,
+              "head": 4,
+              "cached": 5.84375,
+              "full_prefix": 5.9375,
+              "max_abs_error": 0.09375,
+              "relative_l2_error": 0.015789473429322243,
+              "atol": 0.05,
+              "rtol": 0.01,
+              "passed": true,
+              "exact": false
+            }
+          ],
+          "status": "recorded"
+        },
+        {
+          "candidate": 5,
+          "independent_cache_identity": true,
+          "adapter_native_logits": {
+            "max_abs_error": 0.0,
+            "relative_l2_error": 0.0,
+            "atol": 0,
+            "rtol": 0,
+            "passed": true,
+            "exact": true
+          },
+          "adapter_native_entropy": {
+            "max_abs_error": 0.0,
+            "relative_l2_error": 0.0,
+            "atol": 1e-06,
+            "rtol": 1e-06,
+            "passed": true,
+            "exact": true
+          },
+          "entropy_layers": [
+            29,
+            30,
+            31,
+            32
+          ],
+          "entropy_values": {
+            "adapter_cached": [
+              0.010879550129175186,
+              0.05081430450081825,
+              0.0008416009368374944,
+              0.21942748129367828
+            ],
+            "native_cached": [
+              0.010879550129175186,
+              0.05081430450081825,
+              0.0008416009368374944,
+              0.21942748129367828
+            ],
+            "native_full_prefix": [
+              0.010029167868196964,
+              0.04523086175322533,
+              0.0008292992715723813,
+              0.17822280526161194
+            ],
+            "adapter_full_prefix": [
+              0.010029167868196964,
+              0.04523086175322533,
+              0.0008292992715723813,
+              0.17822280526161194
+            ]
+          },
+          "full_adapter_native_entropy": {
+            "max_abs_error": 0.0,
+            "relative_l2_error": 0.0,
+            "atol": 1e-06,
+            "rtol": 1e-06,
+            "passed": true,
+            "exact": true
+          },
+          "original_entropy_gate": {
+            "max_abs_error": 0.041204676032066345,
+            "relative_l2_error": 0.2258506864309311,
+            "atol": 0.05,
+            "rtol": 0.01,
+            "passed": true,
+            "exact": false
+          },
+          "native_cached_full_logits": {
+            "max_abs_error": 0.5625,
+            "relative_l2_error": 0.016575247049331665,
+            "atol": 0.05,
+            "rtol": 0.01,
+            "passed": false,
+            "exact": false
+          },
+          "next_token_ids": {
+            "cached": 236810,
+            "full_prefix": 236810
+          },
+          "heads": [
+            {
+              "layer": 31,
+              "head": 5,
+              "cached": 8.0,
+              "full_prefix": 8.0625,
+              "max_abs_error": 0.0625,
+              "relative_l2_error": 0.007751937955617905,
+              "atol": 0.05,
+              "rtol": 0.01,
+              "passed": true,
+              "exact": false
+            },
+            {
+              "layer": 31,
+              "head": 4,
+              "cached": 7.71875,
+              "full_prefix": 7.6875,
+              "max_abs_error": 0.03125,
+              "relative_l2_error": 0.004065040498971939,
+              "atol": 0.05,
+              "rtol": 0.01,
+              "passed": true,
+              "exact": false
+            }
+          ],
+          "status": "recorded"
+        }
+      ],
+      "eager_error": "Traceback (most recent call last):\n  File \"/home/wenliuyuan/zhanghaotian/iclr/Iclr2027-release-candidate-v1/src/wrong_turn/cache_diagnostics.py\", line 235, in diagnose\n    raise ValueError(\"Text attention backend did not switch to eager\")\nValueError: Text attention backend did not switch to eager\n"
+    },
+    "qwen3_30b": {
+      "status": "failed",
+      "raw_report_sha256": "a101e10b215d0de9b0b529964819791e2d765457af99358a312574c2fecea84d",
+      "backend": "sdpa",
+      "decisions": {
+        "cached": [
+          4,
+          "unresolved"
+        ],
+        "full_prefix": [
+          4,
+          "unresolved"
+        ],
+        "match": true
+      },
+      "candidate_checks": [
+        {
+          "candidate": 4,
+          "independent_cache_identity": true,
+          "adapter_native_logits": {
+            "max_abs_error": 0.0,
+            "relative_l2_error": 0.0,
+            "atol": 0,
+            "rtol": 0,
+            "passed": true,
+            "exact": true
+          },
+          "adapter_native_entropy": {
+            "max_abs_error": 0.0,
+            "relative_l2_error": 0.0,
+            "atol": 1e-06,
+            "rtol": 1e-06,
+            "passed": true,
+            "exact": true
+          },
+          "entropy_layers": [
+            47,
+            48
+          ],
+          "entropy_values": {
+            "adapter_cached": [
+              0.0007405306678265333,
+              9.922007848217618e-06
+            ],
+            "native_cached": [
+              0.0007405306678265333,
+              9.922007848217618e-06
+            ],
+            "native_full_prefix": [
+              0.0008264010539278388,
+              8.881192115950398e-06
+            ],
+            "adapter_full_prefix": [
+              0.0008264010539278388,
+              8.881192115950398e-06
+            ]
+          },
+          "full_adapter_native_entropy": {
+            "max_abs_error": 0.0,
+            "relative_l2_error": 0.0,
+            "atol": 1e-06,
+            "rtol": 1e-06,
+            "passed": true,
+            "exact": true
+          },
+          "original_entropy_gate": {
+            "max_abs_error": 8.587038610130548e-05,
+            "relative_l2_error": 0.10391048341989517,
+            "atol": 0.05,
+            "rtol": 0.01,
+            "passed": true,
+            "exact": false
+          },
+          "native_cached_full_logits": {
+            "max_abs_error": 0.34375,
+            "relative_l2_error": 0.020521288737654686,
+            "atol": 0.05,
+            "rtol": 0.01,
+            "passed": false,
+            "exact": false
+          },
+          "next_token_ids": {
+            "cached": 20,
+            "full_prefix": 20
+          },
+          "heads": [
+            {
+              "layer": 47,
+              "head": 3,
+              "cached": 9.625,
+              "full_prefix": 9.625,
+              "max_abs_error": 0.0,
+              "relative_l2_error": 0.0,
+              "atol": 0.05,
+              "rtol": 0.01,
+              "passed": true,
+              "exact": true
+            },
+            {
+              "layer": 47,
+              "head": 5,
+              "cached": 7.28125,
+              "full_prefix": 7.25,
+              "max_abs_error": 0.03125,
+              "relative_l2_error": 0.004310344811528921,
+              "atol": 0.05,
+              "rtol": 0.01,
+              "passed": true,
+              "exact": false
+            }
+          ],
+          "status": "recorded"
+        },
+        {
+          "candidate": 3,
+          "independent_cache_identity": true,
+          "adapter_native_logits": {
+            "max_abs_error": 0.0,
+            "relative_l2_error": 0.0,
+            "atol": 0,
+            "rtol": 0,
+            "passed": true,
+            "exact": true
+          },
+          "adapter_native_entropy": {
+            "max_abs_error": 0.0,
+            "relative_l2_error": 0.0,
+            "atol": 1e-06,
+            "rtol": 1e-06,
+            "passed": true,
+            "exact": true
+          },
+          "entropy_layers": [
+            47,
+            48
+          ],
+          "entropy_values": {
+            "adapter_cached": [
+              1.6239889860153198,
+              2.0839126110076904
+            ],
+            "native_cached": [
+              1.6239889860153198,
+              2.0839126110076904
+            ],
+            "native_full_prefix": [
+              1.7462482452392578,
+              2.0855212211608887
+            ],
+            "adapter_full_prefix": [
+              1.7462482452392578,
+              2.0855212211608887
+            ]
+          },
+          "full_adapter_native_entropy": {
+            "max_abs_error": 0.0,
+            "relative_l2_error": 0.0,
+            "atol": 1e-06,
+            "rtol": 1e-06,
+            "passed": true,
+            "exact": true
+          },
+          "original_entropy_gate": {
+            "max_abs_error": 0.12225925922393799,
+            "relative_l2_error": 0.04495098814368248,
+            "atol": 0.05,
+            "rtol": 0.01,
+            "passed": false,
+            "exact": false
+          },
+          "native_cached_full_logits": {
+            "max_abs_error": 0.578125,
+            "relative_l2_error": 0.09269703179597855,
+            "atol": 0.05,
+            "rtol": 0.01,
+            "passed": false,
+            "exact": false
+          },
+          "next_token_ids": {
+            "cached": 20,
+            "full_prefix": 20
+          },
+          "heads": [
+            {
+              "layer": 47,
+              "head": 3,
+              "cached": 9.8125,
+              "full_prefix": 9.8125,
+              "max_abs_error": 0.0,
+              "relative_l2_error": 0.0,
+              "atol": 0.05,
+              "rtol": 0.01,
+              "passed": true,
+              "exact": true
+            },
+            {
+              "layer": 47,
+              "head": 5,
+              "cached": 6.0,
+              "full_prefix": 6.0,
+              "max_abs_error": 0.0,
+              "relative_l2_error": 0.0,
+              "atol": 0.05,
+              "rtol": 0.01,
+              "passed": true,
+              "exact": true
+            }
+          ],
+          "status": "recorded"
+        },
+        {
+          "candidate": 5,
+          "independent_cache_identity": true,
+          "adapter_native_logits": {
+            "max_abs_error": 0.0,
+            "relative_l2_error": 0.0,
+            "atol": 0,
+            "rtol": 0,
+            "passed": true,
+            "exact": true
+          },
+          "adapter_native_entropy": {
+            "max_abs_error": 0.0,
+            "relative_l2_error": 0.0,
+            "atol": 1e-06,
+            "rtol": 1e-06,
+            "passed": true,
+            "exact": true
+          },
+          "entropy_layers": [
+            47,
+            48
+          ],
+          "entropy_values": {
+            "adapter_cached": [
+              5.129306316375732,
+              2.1172142028808594
+            ],
+            "native_cached": [
+              5.129306316375732,
+              2.1172142028808594
+            ],
+            "native_full_prefix": [
+              4.92562198638916,
+              2.111088275909424
+            ],
+            "adapter_full_prefix": [
+              4.92562198638916,
+              2.111088275909424
+            ]
+          },
+          "full_adapter_native_entropy": {
+            "max_abs_error": 0.0,
+            "relative_l2_error": 0.0,
+            "atol": 1e-06,
+            "rtol": 1e-06,
+            "passed": true,
+            "exact": true
+          },
+          "original_entropy_gate": {
+            "max_abs_error": 0.20368432998657227,
+            "relative_l2_error": 0.038025375455617905,
+            "atol": 0.05,
+            "rtol": 0.01,
+            "passed": false,
+            "exact": false
+          },
+          "native_cached_full_logits": {
+            "max_abs_error": 0.28125,
+            "relative_l2_error": 0.022291971370577812,
+            "atol": 0.05,
+            "rtol": 0.01,
+            "passed": false,
+            "exact": false
+          },
+          "next_token_ids": {
+            "cached": 20,
+            "full_prefix": 20
+          },
+          "heads": [
+            {
+              "layer": 47,
+              "head": 3,
+              "cached": 6.90625,
+              "full_prefix": 6.96875,
+              "max_abs_error": 0.0625,
+              "relative_l2_error": 0.008968610316514969,
+              "atol": 0.05,
+              "rtol": 0.01,
+              "passed": true,
+              "exact": false
+            },
+            {
+              "layer": 47,
+              "head": 5,
+              "cached": 10.0625,
+              "full_prefix": 10.0625,
+              "max_abs_error": 0.0,
+              "relative_l2_error": 0.0,
+              "atol": 0.05,
+              "rtol": 0.01,
+              "passed": true,
+              "exact": true
+            }
+          ],
+          "status": "recorded"
+        }
+      ],
+      "eager_error": "Traceback (most recent call last):\n  File \"/home/wenliuyuan/zhanghaotian/iclr/Iclr2027-release-candidate-v1/src/wrong_turn/cache_diagnostics.py\", line 235, in diagnose\n    raise ValueError(\"Text attention backend did not switch to eager\")\nValueError: Text attention backend did not switch to eager\n"
+    }
+  }
+}
