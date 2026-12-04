@@ -2,7 +2,5 @@ torch
 transformers
 accelerate
 numpy
-scipy
 h5py
-pandas
 matplotlib

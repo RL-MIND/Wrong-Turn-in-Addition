@@ -1,9 +1,8 @@
-import hashlib
-import importlib.metadata
 import json
+import uuid
 from pathlib import Path
 from .protocol import MODELS
-from .baselines.common import questions, identity, sha, atomic
+from .baselines.common import questions, atomic
 
 
 def run(args):
@@ -41,27 +40,10 @@ def run(args):
     }
     if len(selected) != len(set(selected)) or not set(selected) <= allowed:
         raise ValueError("Unknown or repeated methods")
-    weights = {}
-    for file in sorted(model_path.glob("*.safetensors")):
-        weights[file.name] = sha(file)
-    if not weights:
-        raise ValueError("Expected local safetensors model weights")
-    code = {
-        p.relative_to(Path(__file__).parent).as_posix(): sha(p)
-        for p in Path(__file__).parent.rglob("*.py")
-    }
     protocol = {
-        "version": "paper_release_v1",
         "profile": profile,
-        "questions": identity(rows),
-        "weights": weights,
-        "model_config": sha(model_path / "config.json"),
-        "code": code,
-        "tokenizer": {p.name: sha(p) for p in model_path.glob("*token*.json")},
-        "packages": {
-            name: importlib.metadata.version(name)
-            for name in ("torch", "transformers", "accelerate")
-        },
+        "questions": rows,
+        "model_path": str(model_path.resolve()),
         "next_state_rule": "single greedy readback and direct probe argmax",
         "route_cache": "three independent clones; adopt selected complete cache",
     }
@@ -69,15 +51,16 @@ def run(args):
     if supervised:
         if args.training_data is None:
             raise ValueError("Supervised methods require registered 4000/1000 training data")
-        protocol["training"] = {
-            n: sha(Path(args.training_data) / n)
-            for n in ("splits.json", "identity.json", "COMPLETE.json")
-        }
-    ident = identity(protocol)
+        protocol["training"] = str(Path(args.training_data).resolve())
     target = output / "protocol.json"
-    if target.exists() and json.loads(target.read_text()) != protocol:
-        raise ValueError("Protocol changed; use a new output directory")
-    atomic(target, protocol)
+    if target.exists():
+        saved = json.loads(target.read_text(encoding="utf-8"))
+        if {k: v for k, v in saved.items() if k != "run_id"} != protocol:
+            raise ValueError("Use a new output directory for a different experiment")
+        ident = saved["run_id"]
+    else:
+        ident = uuid.uuid4().hex
+        atomic(target, {**protocol, "run_id": ident})
     if args.summary_only:
         summarize(output, selected, ident)
         return

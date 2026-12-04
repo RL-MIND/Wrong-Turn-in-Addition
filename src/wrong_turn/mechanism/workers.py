@@ -1,5 +1,4 @@
 from __future__ import annotations
-import hashlib
 import importlib
 import json
 import multiprocessing as mp
@@ -12,11 +11,7 @@ import uuid
 
 
 def digest(value):
-    return hashlib.sha256(
-        json.dumps(
-            value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
-        ).encode()
-    ).hexdigest()
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
 
 
 def parse_devices(text):
@@ -46,23 +41,13 @@ def source_tasks(source_ids, *, stage, shard_size, payload=None):
     ]
 
 
-def _files(directory):
-    return {
-        p.relative_to(directory).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
-        for p in sorted(directory.rglob("*"))
-        if p.is_file() and p.relative_to(directory).as_posix() != "receipt.json"
-    }
-
-
 def validate_receipt(directory, identity, task):
     try:
         receipt = json.loads((directory / "receipt.json").read_text(encoding="utf-8"))
     except (FileNotFoundError, json.JSONDecodeError) as exc:
         raise RuntimeError(f"Incomplete task output: {directory}") from exc
-    if receipt.get("identity") != identity or receipt.get("task_hash") != digest(task):
+    if receipt.get("identity") != identity or receipt.get("task") != task:
         raise RuntimeError(f"Task output belongs to a different protocol or input: {directory}")
-    if receipt.get("files") != _files(directory):
-        raise RuntimeError(f"Task output checksum mismatch: {directory}")
     return receipt
 
 
@@ -87,12 +72,11 @@ def _worker(device, factory_path, factory_kwargs, pending, events, stopped, root
             summary = handler(task, temporary)
             receipt = {
                 "identity": identity,
-                "task_hash": digest(task),
+                "task": task,
                 "task_id": task["id"],
                 "device": device,
                 "elapsed_seconds": time.monotonic() - started,
                 "summary": summary,
-                "files": _files(temporary),
             }
             (temporary / "receipt.json").write_text(
                 json.dumps(receipt, sort_keys=True, indent=2, allow_nan=False), encoding="utf-8"
@@ -146,14 +130,15 @@ def run_pool(*, tasks, devices, factory, factory_kwargs, output_root, provenance
             "factory_kwargs": factory_kwargs,
             "tasks": tasks,
         }
-        identity = digest(identity_data)
+        identity = uuid.uuid4().hex
         protocol_file = root / "run_identity.json"
         if protocol_file.exists():
             old = json.loads(protocol_file.read_text(encoding="utf-8"))
-            if old.get("identity") != identity:
+            if {k: v for k, v in old.items() if k != "identity"} != identity_data:
                 raise RuntimeError(
                     "Output root contains a different experiment; use a new run directory"
                 )
+            identity = old["identity"]
         else:
             protocol_file.write_text(
                 json.dumps({"identity": identity, **identity_data}, indent=2, allow_nan=False),

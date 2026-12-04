@@ -1,4 +1,3 @@
-import hashlib
 import json
 
 TRANSITIONS = {(0, 1), (1, 0), (1, 2), (2, 1)}
@@ -12,7 +11,7 @@ def validate_operands(values, width):
 
 
 def source_id(values):
-    return hashlib.sha256(json.dumps(sorted(values), separators=(",", ":")).encode()).hexdigest()
+    return "_".join(map(str, sorted(values)))
 
 
 def arithmetic(values, position):

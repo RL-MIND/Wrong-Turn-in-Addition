@@ -5,7 +5,7 @@ import numpy as np
 import h5py
 import torch
 from torch import nn
-from .common import read, atomic, atomic_torch, identity, sha, labels
+from .common import read, atomic, atomic_torch, labels
 
 
 def make_probe(kind, width):

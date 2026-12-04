@@ -1,7 +1,6 @@
 from __future__ import annotations
 from collections import Counter
 import csv
-import hashlib
 import json
 import multiprocessing as mp
 import os
@@ -45,7 +44,7 @@ def proposed_transition(question, generation, position, cohort, seed):
             after = (
                 2
                 if position == 0
-                else 0 if int(digest([seed, source_key(question), position]), 16) % 2 == 0 else 2
+                else 0 if random.Random(str([seed, source_key(question), position])).randrange(2) == 0 else 2
             )
         else:
             after = 1
@@ -246,7 +245,6 @@ def mine(
                 )
                 process.start()
                 processes.append(process)
-        (root / "generation_audit").mkdir(exist_ok=True)
         while need and state["next_index"] < max_sources:
             jobs = []
             for _ in range(4 * len(devices)):
@@ -286,7 +284,6 @@ def mine(
                     last_progress = time.monotonic()
             for task_id in sorted(done):
                 result = done[task_id]
-                _atomic_json(root / "generation_audit" / f"chunk_{task_id:09d}.json", result)
                 total = Counter(state["counts"])
                 total.update(result["counts"])
                 state["counts"] = dict(total)
@@ -294,7 +291,7 @@ def mine(
                     result["rows"],
                     key=lambda row: (
                         row["selection_index"],
-                        digest([config["sampling_seed"], row["source"], row["answer_position"]]),
+                        random.Random(str([config["sampling_seed"], row["source"], row["answer_position"]])).random(),
                     ),
                 )
                 for row in candidates:
@@ -347,7 +344,6 @@ def mine(
             "sources": len(rows),
             "cells": 3 * len(rows),
             "examined": state["next_index"],
-            "sources_sha256": hashlib.sha256((root / "sources.json").read_bytes()).hexdigest(),
             "case_c_prefix_correct": True,
             "natural_first_error_A_only_in_first_error_cohort": True,
         }

@@ -1,210 +1,189 @@
-# A Wrong Turn in Addition
+# A Wrong Turn in Addition: Generation, Routing, and Correction of Arithmetic Errors in LLMs
 
-Code for *A Wrong Turn in Addition: Generation, Routing, and Correction of Arithmetic Errors in LLMs*.
+[ICLR 2027] Official code of the paper "A Wrong Turn in Addition: Generation, Routing, and Correction of Arithmetic Errors in LLMs".
+---
 
-This repository investigates how a wrong arithmetic digit is generated, how reading it back changes subsequent computation, and how routing and entropy can guide correction. The main workflow is:
+## 🎯 Abstract
 
-**Generate matched cases → run causal interventions → summarize measurements and plot trends.**
-
-The walkthrough uses **Qwen3-4B-Instruct-2507** and the included question pool. It does not require our original server directories. The main-model suite implements carry interventions, read-back component/head scans, target-edge interventions and A/B/C margin/entropy comparisons. See [Figure coverage](#figure-coverage) for analyses still being integrated.
+Despite rapid progress in mathematical reasoning, large language models remain surprisingly brittle on elementary arithmetic. We ask how a local arithmetic error becomes a persistent autoregressive trajectory, and whether evidence of that error survives after the model has committed to it. Using matched digit-preserved carry counterfactuals and causal interventions, we decompose multi-operand addition errors into generation, read-back routing, and downstream compatibility. Natural off-by-one carry errors are characterized by weakened carry-sensitive influence, while the emitted digit subsequently selects between local lower- and higher-carry continuation routes through a localized query–key interaction. Crucially, error propagation and error representation coexist: the model can continue along a wrong route while downstream states remain sensitive to whether the read-back digit is arithmetically compatible with its context. This delayed compatibility signal is visible in next-token behavior, entropy, and representation geometry, and enables a training-free mechanism-guided correction method that substantially improves exact-answer accuracy and outperforms most training-required baselines.
 
 ![Paper overview: arithmetic error generation, read-back routing and downstream measurements](assets/fig1.png)
 
-## Repository layout
+---
+
+## Repository Layout
 
 ```text
-assets/fig1.png
-configs/mechanism.json
-scripts/mechanism.py
-data/raw/num3len10-100000-plus-91113.pkl
-src/wrong_turn/mechanism/
-src/wrong_turn/protocol.py
-src/wrong_turn/routing.py
-src/wrong_turn/recurrent.py
-src/wrong_turn/baselines/
-src/wrong_turn/plots.py
-tests/
+Wrong-Turn-in-Addition/
+├── assets/
+├── data/
+│   └── raw/
+├── src/
+│   ├── generate.py
+│   ├── experiment.py
+│   ├── plot.py
+│   ├── correction.py
+│   ├── mechanism.py
+│   └── wrong_turn/
+│       ├── mechanism/
+│       ├── baselines/
+│       ├── protocol.py
+│       ├── routing.py
+│       └── recurrent.py
+├── requirements.txt
+└── README.md
 ```
 
-`assets/` stores paper figures for the README. `configs/` defines the protocol. `mechanism/` contains case generation, interventions, aggregation and mechanism plots. Routing, recurrent-state measurement and correction decisions are shared by the correction runners. Generated cases, activations and results remain local.
+`assets/` contains the paper figures. `data/` stores questions and generated cases. `src/wrong_turn/` implements case construction, causal interventions, correction methods and plotting. Experiment outputs are saved under `results/`.
+
+---
 
 ## Installation
 
-Use Python 3.10 or newer and a CUDA-compatible PyTorch environment. The commands run directly from the repository; no package installation is needed beyond the dependencies in `requirements.txt`. Run commands from the repository root:
+Use Python 3.10 or newer with a CUDA-compatible PyTorch environment.
 
 ```bash
-git clone https://github.com/THA-NJU/Wrong-Turn-in-Addition.git
 cd Wrong-Turn-in-Addition
 pip install -r requirements.txt
-export PYTHONPATH="$PWD/src"
 ```
 
-Download `Qwen/Qwen3-4B-Instruct-2507`, including its weights, configuration and tokenizer, and set its local directory. Loading is local-only; the original `Qwen3-4B` checkpoint is a different model.
+---
 
-```bash
-export MODEL_PATH=/absolute/path/to/Qwen3-4B-Instruct-2507
-export GPUS=0
-export CASE_DIR="$PWD/data/qwen3_4b/mechanism"
-export RUN_DIR="$PWD/runs/qwen3_4b/mechanism"
-```
+## Datasets
 
-For multiple GPUs, use a list such as `GPUS=0,1`. The mechanism suite distributes work across workers, each loading the main model on its assigned GPU. Start with the conservative batch settings below. Install a PyTorch wheel suitable for your CUDA environment. The recorded main-model validation environment used PyTorch `2.11.0+cu128`, Transformers `5.13.0`, Accelerate `1.14.0`, NumPy `2.2.6`, h5py `3.12.1` and Matplotlib `3.10.9`. These are tested versions, not a complete environment lock or a guarantee for other versions.
+The repository includes `data/raw/num3len10-100000-plus-91113.pkl`: 91,113 candidate questions, each adding three ten-digit integers with an eleven-digit answer. These are original questions; the generation script selects matched cases from natural model outputs.
 
-## Dataset and matched cases
-
-The included pool contains **91,113 candidate questions**, each adding three ten-digit positive integers with an eleven-digit answer:
-
-```text
-data/raw/num3len10-100000-plus-91113.pkl
-```
-
-SHA-256: `700275e6ec7238a62643d66b88c03f69f3d72fe129bf28583b7db98b86211d3c`.
-
-These are operands, not preselected errors or A/B/C cases. The generator obtains natural full-vocabulary greedy answers and constructs matched conditions at answer position `p`, counted from zero at the leftmost answer digit:
-
-| Case | Context | Digit read back at `p` |
+| Case | Question context | Digit read back at target position |
 | --- | --- | --- |
-| A | Original addition question | Naturally wrong adjacent digit in the first-error cohort |
-| B | Same original question | Correct target digit replaces A's digit |
-| C | Carry-counterfactual question | Same digit as A, now correct in the changed context |
+| A | Original question | Naturally wrong adjacent digit |
+| B | Original question | Correct digit |
+| C | Carry-counterfactual question | Same digit as A, now correct |
 
-All conditions use the corresponding correct prefix before `p`. A and B are paired read-back conditions on the same source. C must also be naturally correct through `p`; a suitable arithmetic answer alone is insufficient.
+The table describes the first-error cohort. A separate correct-control cohort starts with a naturally correct prefix; its A digit is an intervention. Both cohorts use the correct prefix before the target. C must be naturally correct through the target position.
 
-A separate **correct-control cohort** starts from an original trajectory naturally correct through `p`. Its A branch is an adjacent-digit intervention, not a natural error; B uses the original correct digit, and C uses the matched counterfactual context. Correctness after `p` is not required for selecting correct controls or C.
+Counterfactuals change only lower-significance operand digits, preserve the target raw sum and all non-target answer digits, and change the incoming carry by one. Sources and their operand permutations are disjoint across positions and cohorts. 
 
-Case construction enforces:
+The default configuration uses target positions 0, 1, 3, 6 and 9, with 200 sources per applicable cohort/position/carry transition: 7,200 matched sources and 21,600 A/B/C rows. Position 1 is the main experiment. Details are in [config.json](src/wrong_turn/mechanism/config.json) and [sampling.py](src/wrong_turn/mechanism/sampling.py).
 
-- Only lower-significance operand digits change in the carry counterfactual; the target raw sum stays fixed.
-- The input carry flips by one, and every non-target answer digit stays unchanged.
-- Interior positions use `0→1`, `1→0`, `1→2` and `2→1`; position 0 uses only `1↔2` and its prompt-boundary key.
-- Original/counterfactual operand permutations cannot be reused across selected sources, positions or cohorts. Routing scores do not select cases.
+---
 
-The configuration covers main position **1** and supplemental positions **0, 3, 6, 9**, with **200 sources per applicable cohort/position/transition**: 7,200 sources and 21,600 A/B/C condition rows. Balanced mechanism cohorts do not estimate natural error frequencies.
+## Quick Start
 
-## Quick start
+Run commands from the repository root. Use the local path to **Qwen3-4B-Instruct-2507**, including its weights and tokenizer, in place of `/path/to/Qwen3-4B-Instruct-2507`.
 
-### Step 1 — Generate cases
-
-The generation entry point is the `mine` stage of `scripts/mechanism.py`. It generates natural trajectories, selects eligible sources, constructs strict carry counterfactuals, and saves the matched cases:
+### Step 1 — Generate matched cases
 
 ```bash
-python -B scripts/mechanism.py mine \
-  --model-path "$MODEL_PATH" \
-  --dataset data/raw/num3len10-100000-plus-91113.pkl \
-  --data-root "$CASE_DIR" \
-  --output-root "$RUN_DIR" \
-  --gpus "$GPUS" \
-  --generation-batch-size 1
+python src/generate.py --model-path /path/to/Qwen3-4B-Instruct-2507
 ```
 
-The sampler uses the supplied pool first, then seeded synthetic candidates when necessary. This command targets the configured paper-scale quotas; it is not a small demonstration. `--max-sources` limits candidates examined, not accepted cases. If that budget is exhausted, inspect `coverage.csv` and resume with the same generation settings and a larger budget. An incomplete cohort is not marked successful.
+This generates natural greedy answers, selects first-error and correct-control sources, and constructs matched A/B/C cases under `data/cases/`. It starts with the included question pool and uses seeded synthetic candidates when needed to fill the paper's quotas.
 
-| File under `CASE_DIR` | Contents |
-| --- | --- |
-| `sources.json` | Questions, truths, natural generations, positions, carry transitions and cohort labels |
-| `cells.csv` | Explicit A/B/C contexts, prefixes and read-back digits |
-| `coverage.csv` | Required, observed and missing counts per stratum |
-| `generation_audit/` | Candidate-generation records |
-| `manifest.json` | Configuration and input/model/code provenance |
-| `checkpoint.json` | Mining resume state |
-| `_SUCCESS` | Written after required quotas and construction checks pass |
-
-Validate the generated cases:
+### Step 2 — Run causal experiments
 
 ```bash
-python -B scripts/mechanism.py validate \
-  --data-root "$CASE_DIR" \
-  --output-root "$RUN_DIR"
+python src/experiment.py --model-path /path/to/Qwen3-4B-Instruct-2507
 ```
 
-Construction rules are implemented in [sampling.py](src/wrong_turn/mechanism/sampling.py) and [mining.py](src/wrong_turn/mechanism/mining.py).
+This uses the saved cases for carry interventions, component/head scans, target-edge and Q/K/V substitutions, and downstream margin/entropy measurements. Results are saved under `results/mechanism/`.
 
-### Step 2 — Run experiments on those cases
+### Step 3 — Generate figures
 
 ```bash
-python -B scripts/mechanism.py run \
-  --model-path "$MODEL_PATH" \
-  --data-root "$CASE_DIR" \
-  --output-root "$RUN_DIR" \
-  --gpus "$GPUS" \
-  --source-batch-size 1 \
-  --parallel-conditions 1
+python src/plot.py
 ```
 
-This reads the saved manifest rather than resampling cases. It measures pre-target carry interventions, bidirectional A/B component and head interventions, target-edge and Q/K/V substitutions, and post-read-back endpoints. Raw measurements and worker receipts are saved under `RUN_DIR/experiments/`.
+This aggregates the measurements and writes tables and figures to `results/mechanism/summary/`. Plotting does not load the model.
 
-Keep the checkpoint, code, environment and protocol consistent between generation and measurement. Outputs are reused only when recorded identities match. Intervention settings are in [mechanism.json](configs/mechanism.json), [model.py](src/wrong_turn/mechanism/model.py) and [measurements.py](src/wrong_turn/mechanism/measurements.py).
+### Step 4 — Run correction experiments
 
-### Step 3 — Summarize and draw figures
+Correction is evaluated separately on 1,000 held-out questions, not the selected mechanism cases. Supply a test-question JSON file or supported pickle:
 
 ```bash
-python -B scripts/mechanism.py summarize \
-  --data-root "$CASE_DIR" \
-  --output-root "$RUN_DIR"
-```
-
-Summarization checks required conditions, computes stratified bootstrap summaries, and generates plots without loading the model:
-
-```text
-runs/qwen3_4b/mechanism/
-  experiments/
-  summary/
-    endpoint_summary.csv
-    claim1_group_comparison.csv
-    routing_sources.csv
-    audit.json
-    figures/
-```
-
-See [summary.py](src/wrong_turn/mechanism/summary.py) for aggregation and plotting. Use `--no-figures` to export tables only. The `all` stage runs generation, experiments and summarization in sequence with the same paths.
-
-## Reading the phenomena and trends
-
-Start with position 1, then examine supplemental positions separately. Below, `{p}` is the answer position and `{cohort}` is `first_error` or `correct`. Figures are in `RUN_DIR/summary/figures/`; CSV tables are in `RUN_DIR/summary/`.
-
-| Question | Output | Comparison |
-| --- | --- | --- |
-| Does carry-sensitive computation affect the target decision? | `claim1_margin_pos{p}.png`, `claim1_group_comparison.csv` | Counterfactual-to-original patch effects across layers and FE/control cohorts |
-| Can steering rescue or induce errors? | `claim1_steering_pos{p}.png` | Intervention strength versus target-decision changes |
-| Where does read-back alter subsequent computation? | `claim2_components_pos{p}_{cohort}.png` | Bidirectional attention/MLP patch effects across layers |
-| Which late heads carry the effect? | `claim2_heads_pos{p}_{cohort}.png` | Head-wise attention-pattern patch effects at L34 |
-| Is the target edge causally involved? | `claim2_edge_pos{p}_{cohort}.png`, `claim3_qkv_pos{p}_{cohort}.png` | Target-edge and query/key/value substitutions |
-| Does the incompatible branch remain distinguishable? | `claim3_baseline_pos{p}_{cohort}.png` | A/B/C next-digit ground-truth margin and predictive entropy |
-| How do routing scores vary across sources? | `routing_sources.csv` | Per-source measurements for routing-address analysis |
-
-The paper motivates carry-sensitive target control, localized read-back routing, and lower next-digit margins/higher entropy for incompatible branches relative to matched compatible controls. Assess these trends using measured means, uncertainty intervals and source-level records. The code does not filter cases or declare success based on whether a desired trend appears. Fresh samples and runtime differences need not reproduce the exact reported numbers.
-
-## Inference-time correction
-
-Correction uses separate test questions, not the selected mechanism cases or training sources. The public candidate pool is not a frozen correction test set. Supply a validated 1,000-question JSON file or supported plain-record pickle:
-
-```bash
-export TEST_PATH=/absolute/path/to/test_questions.json
-python -m wrong_turn correct \
+python src/correction.py \
   --model qwen3_4b \
-  --model-path "$MODEL_PATH" \
-  --questions "$TEST_PATH" \
+  --model-path /path/to/Qwen3-4B-Instruct-2507 \
+  --questions /path/to/test_questions.json \
   --methods original,entropy_only,route \
-  --gpus "$GPUS" \
-  --output runs/qwen3_4b/correction
-
-python -m wrong_turn plot \
-  --input runs/qwen3_4b/correction/summary.json \
-  --output runs/qwen3_4b/correction/figures/accuracy
+  --output results/correction
 ```
 
-Profiles also exist for `qwen3_30b`, `qwen35_4b`, `qwen38_27b` and `gemma3_4b`; use matching checkpoints and test geometry. Head-based correction independently reads back three candidates and adopts the selected cache. Recurrent correction uses native innovation energy and per-layer entropy checks. Supervised baselines additionally require complete, source-disjoint training features; the two-question exporter check is not such a dataset.
+| Method | Description |
+| --- | --- |
+| `original` | Full-vocabulary greedy decoding |
+| `entropy_only` | Entropy-based candidate selection |
+| `route` | Mechanism-guided correction with independent candidate read-backs |
 
-Decision rules are in [protocol.py](src/wrong_turn/protocol.py), head routing in [routing.py](src/wrong_turn/routing.py), recurrent measurements in [recurrent.py](src/wrong_turn/recurrent.py), and baseline inference in [evaluate.py](src/wrong_turn/baselines/evaluate.py).
+Other model profiles and supervised baselines are implemented in `src/wrong_turn/`. Supervised baselines require separate training features; the included candidate pool is not a prepared training or test split.
 
-## Figure coverage
+---
 
-The walkthrough produces mechanism diagnostic plots, not every camera-ready paper panel. Routing-address figure layouts, paired geometry/UMAP, probe-separability figures and cross-model mechanism pipelines still need integration. [docs/figures.md](docs/figures.md) maps figure inputs and remaining work. A fresh end-to-end run establishing the core trends with this release remains to be completed; smoke checks verify parts of the implementation, not the trends themselves.
+## Key Arguments
 
-For implementation checks:
+| Argument | Description |
+| --- | --- |
+| `--model-path` | Local model checkpoint directory. |
+| `--dataset` | Candidate question pickle for generation; defaults to the included pool. |
+| `--data-root` | Matched-case directory; defaults to `data/cases`. Use the same directory for generation, experiments and plotting. |
+| `--output-root` | Mechanism output directory; defaults to `results/mechanism`. |
+| `--gpus` | GPU IDs, such as `0` or `0,1`; defaults to `0`. |
+| `--generation-batch-size` | Natural-generation batch size; defaults to 1. |
+| `--source-batch-size` | Experiment source batch size; defaults to 1. |
+| `--max-sources` | Maximum candidate questions examined during generation, not the accepted-case quota. |
 
-```bash
-python -B -m unittest discover -s tests -v
+---
+
+## Outputs
+
+```text
+data/cases/
+├── sources.json
+├── cells.csv
+└── coverage.csv
+results/mechanism/
+├── experiments/
+└── summary/
+    ├── endpoint_summary.csv
+    ├── claim1_group_comparison.csv
+    ├── routing_sources.csv
+    └── figures/
 ```
 
-Detailed evidence is in [VALIDATION.md](VALIDATION.md). Local data registration, migration and feature preparation are documented in [data/README.md](data/README.md); they are not prerequisites for the bundled-pool main-model walkthrough.
+`sources.json` stores source questions and matched counterfactuals; `cells.csv` records the A/B/C conditions. `coverage.csv` shows the selected counts for each cohort, position and carry transition.
+
+| Figure | Phenomenon to examine |
+| --- | --- |
+| `claim1_margin_pos{p}.png` | Carry-sensitive effects on target-digit decisions in first-error and correct-control cohorts. |
+| `claim1_steering_pos{p}.png` | Error rescue or induction as intervention strength changes. |
+| `claim2_components_pos{p}_{cohort}.png` | Where read-back changes subsequent computation. |
+| `claim2_heads_pos{p}_{cohort}.png` | Late-head contributions to routing. |
+| `claim2_edge_pos{p}_{cohort}.png`, `claim3_qkv_pos{p}_{cohort}.png` | Causal effects of target-edge and Q/K/V substitutions. |
+| `claim3_baseline_pos{p}_{cohort}.png` | A/B/C differences in next-digit margins and predictive entropy. |
+
+Here `{p}` is the target position and `{cohort}` is `first_error` or `correct`. Start with position 1, then compare supplemental positions. The paper predicts carry-sensitive target control, localized read-back routing, and lower margins/higher entropy for arithmetically incompatible branches. Compare these using the measured means and uncertainty intervals.
+
+The current plotting pipeline covers these mechanism comparisons. Routing-address layouts, paired geometry/UMAP and probe-separability panels are not yet integrated into this entry point.
+
+---
+
+## 📝 Citation
+
+If you find this work useful, please cite:
+
+```bibtex
+@inproceedings{wrongturn2027addition,
+  title     = {{A Wrong Turn in Addition: Generation, Routing, and Correction of Arithmetic Errors in LLMs}},
+  author    = {},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2027},
+  url       = {}
+}
+```
+
+The author and public-paper URL fields are intentionally left blank and will be completed when available.
+
+---
+
+## 📞 Contact
+
+For questions, bug reports or reproduction issues, please [open an issue on GitHub](https://github.com/THA-NJU/Wrong-Turn-in-Addition/issues).

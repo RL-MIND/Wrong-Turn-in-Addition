@@ -1,5 +1,4 @@
 from ..protocol import candidates, entropy_only as entropy_choice
-import hashlib
 import json
 import math
 from pathlib import Path
@@ -19,18 +18,6 @@ def atomic(path, value):
         json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8"
     )
     tmp.replace(path)
-
-
-def sha(path):
-    h = hashlib.sha256()
-    with Path(path).open("rb") as f:
-        for block in iter(lambda: f.read(1024 * 1024), b""):
-            h.update(block)
-    return h.hexdigest()
-
-
-def identity(value):
-    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
 
 def questions(path, profile):

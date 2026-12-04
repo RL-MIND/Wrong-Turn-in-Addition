@@ -1,13 +1,13 @@
 from __future__ import annotations
 from collections import defaultdict
 import csv
-import hashlib
+import random
 import json
 from pathlib import Path
 import numpy as np
 from .sampling import POSITIONS
-from .workers import validate_receipt, digest
-from .provenance import read_manifest, sha256
+from .workers import validate_receipt
+from .configuration import read_manifest
 
 
 def write_csv(path, rows):
@@ -93,17 +93,13 @@ def summarize(*, run_root, manifest, config, output, make_figures=True):
     if not (root / "_SUCCESS").is_file():
         raise RuntimeError("Experiment run is incomplete")
     identity = json.loads((root / "run_identity.json").read_text(encoding="utf-8"))
-    if identity["identity"] != digest(
-        {key: value for (key, value) in identity.items() if key != "identity"}
-    ):
-        raise RuntimeError("Experiment identity file is inconsistent")
     (rows, metadata) = read_manifest(manifest)
     if metadata["config"] != config:
         raise RuntimeError("Summary config differs from the data protocol")
-    if identity["provenance"]["manifest_sha256"] != sha256(
-        Path(manifest) / "sources.json"
-    ) or identity["provenance"]["config_sha256"] != digest(config):
-        raise RuntimeError("Experiments and summary refer to different data/configuration")
+    if identity["provenance"]["config"] != config:
+        raise RuntimeError("Experiments and summary use different configurations")
+    if identity["provenance"]["sources"] != rows:
+        raise RuntimeError("Experiments and summary use different cases")
     lookup = {row["source"]: row for row in rows}
     destination.mkdir(parents=True, exist_ok=True)
     (destination / "_SUCCESS").unlink(missing_ok=True)
@@ -307,7 +303,7 @@ def summarize(*, run_root, manifest, config, output, make_figures=True):
         for label, local in [("macro", strata)] + [
             (label, {label: values}) for (label, values) in sorted(strata.items())
         ]:
-            local_seed = seed + int(hashlib.sha256(repr((key, label)).encode()).hexdigest()[:8], 16)
+            local_seed = seed + random.Random(repr((key, label))).randrange(2**32)
             (mean, draws) = bootstrap_strata(local, repeats, local_seed)
             summary.append(
                 {
@@ -362,7 +358,7 @@ def summarize(*, run_root, manifest, config, output, make_figures=True):
         "correction": False,
         "scientific_significance_not_a_pass_criterion": True,
     }
-    (destination / "audit.json").write_text(json.dumps(audit, indent=2), encoding="utf-8")
+    (destination / "summary.json").write_text(json.dumps(audit, indent=2), encoding="utf-8")
     (destination / "_SUCCESS").write_text(json.dumps(audit), encoding="utf-8")
     return audit
 

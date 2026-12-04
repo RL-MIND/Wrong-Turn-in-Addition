@@ -1,18 +1,8 @@
 from __future__ import annotations
-import hashlib
 import csv
-from importlib.metadata import version, PackageNotFoundError
 import json
 from pathlib import Path
 from .sampling import POSITIONS, expected_counts, validate_manifest, cells
-
-
-def sha256(path):
-    hasher = hashlib.sha256()
-    with Path(path).open("rb") as stream:
-        for block in iter(lambda: stream.read(4 * 1024 * 1024), b""):
-            hasher.update(block)
-    return hasher.hexdigest()
 
 
 def load_config(path):
@@ -83,7 +73,7 @@ def load_config(path):
     return config
 
 
-def model_provenance(model_path, config, repository_root):
+def model_info(model_path, config, repository_root):
     root = Path(model_path).resolve()
     observed = json.loads((root / "config.json").read_text(encoding="utf-8"))
     for key, expected in config["architecture"].items():
@@ -91,47 +81,9 @@ def model_provenance(model_path, config, repository_root):
             raise ValueError(
                 f"Model config mismatch: {key}={observed.get(key)!r}; expected {expected!r}"
             )
-    paths = sorted(
-        {
-            p
-            for pattern in (
-                "*.json",
-                "*.safetensors",
-                "pytorch_model*.bin",
-                "*.model",
-                "merges.txt",
-                "vocab.json",
-            )
-            for p in root.glob(pattern)
-            if p.is_file()
-        }
-    )
-    if not any((p.suffix in {".safetensors", ".bin"} for p in paths)):
+    if not any(root.glob("*.safetensors")) and not any(root.glob("pytorch_model*.bin")):
         raise FileNotFoundError("No local model weights found")
-    hashes = {}
-    for path in paths:
-        print(f"fingerprint model file: {path.name}", flush=True)
-        hashes[path.name] = sha256(path)
-    repo = Path(repository_root)
-    code = sorted((repo / "src" / "wrong_turn").rglob("*.py"))
-    code += sorted((repo / "scripts").glob("*.py"))
-    versions = {}
-    for package in ("torch", "transformers", "numpy", "accelerate"):
-        try:
-            versions[package] = version(package)
-        except PackageNotFoundError:
-            versions[package] = "unavailable"
-    if versions["torch"] == "unavailable" or versions["transformers"] == "unavailable":
-        raise RuntimeError(
-            "Install requirements.txt in a model-compatible environment before a model run"
-        )
-    return {
-        "model_label": config["model"],
-        "model_files": hashes,
-        "code": {p.relative_to(repo).as_posix(): sha256(p) for p in code},
-        "packages": versions,
-        "attention_implementation": "eager",
-    }
+    return {"model_path": str(root), "model_label": config["model"]}
 
 
 def read_manifest(path):
@@ -140,8 +92,6 @@ def read_manifest(path):
         if not (root / name).is_file():
             raise FileNotFoundError(root / name)
     metadata = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
-    if sha256(root / "sources.json") != metadata["sources_sha256"]:
-        raise RuntimeError("Manifest source checksum mismatch")
     rows = json.loads((root / "sources.json").read_text(encoding="utf-8"))
     expected_coverage = validate_manifest(rows)
     with (root / "coverage.csv").open(encoding="utf-8", newline="") as stream:

@@ -1,6 +1,5 @@
 from __future__ import annotations
 from collections import Counter
-import hashlib
 import itertools
 
 POSITIONS = (0, 1, 3, 6, 9)
@@ -37,7 +36,7 @@ def canonical_question(question):
 
 
 def source_key(question):
-    return hashlib.sha256(canonical_question(question).encode()).hexdigest()
+    return "_".join(operands(question))
 
 
 def answer_and_carries(question):

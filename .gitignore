@@ -3,8 +3,8 @@ __pycache__/
 .venv/
 .env
 /data/*
-!/data/README.md
 /runs/
+/results/
 /outputs/
 /validation*/
 *.h5

@@ -7,30 +7,32 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from wrong_turn.mechanism.provenance import (
+from wrong_turn.mechanism.configuration import (
     load_config,
-    model_provenance,
+    model_info,
     read_manifest,
-    sha256,
     experiment_tasks,
 )
-from wrong_turn.mechanism.workers import parse_devices, run_pool, digest
+from wrong_turn.mechanism.workers import parse_devices, run_pool
 
 
-def main():
+def main(stage=None):
     parser = argparse.ArgumentParser(description="Main-model paper mechanism experiments")
-    parser.add_argument("stage", choices=("all", "mine", "run", "summarize", "validate"))
+    if stage is None:
+        parser.add_argument("stage", choices=("all", "mine", "run", "summarize", "validate"))
+    else:
+        parser.set_defaults(stage=stage)
     parser.add_argument("--model-path", type=Path, default=os.environ.get("MODEL_PATH"))
     parser.add_argument("--dataset", type=Path, help="Original num3len10-100000-plus-91113.pkl")
-    parser.add_argument("--output-root", type=Path, required=True)
-    parser.add_argument("--data-root", type=Path)
-    parser.add_argument("--config", type=Path, default=ROOT / "configs/mechanism.json")
+    parser.add_argument("--output-root", type=Path, default=Path("results/mechanism"))
+    parser.add_argument("--data-root", type=Path, default=Path("data/cases"))
+    parser.add_argument("--config", type=Path, default=ROOT / "src/wrong_turn/mechanism/config.json")
     parser.add_argument(
-        "--gpus", default=os.environ.get("CUDA_VISIBLE_DEVICES", ""), help="1--8 physical GPU IDs"
+        "--gpus", default=os.environ.get("CUDA_VISIBLE_DEVICES", "0"), help="1--8 physical GPU IDs"
     )
-    parser.add_argument("--generation-batch-size", type=int, default=16)
-    parser.add_argument("--source-batch-size", type=int, default=8)
-    parser.add_argument("--parallel-conditions", type=int, default=4)
+    parser.add_argument("--generation-batch-size", type=int, default=1)
+    parser.add_argument("--source-batch-size", type=int, default=1)
+    parser.add_argument("--parallel-conditions", type=int, default=1)
     parser.add_argument("--source-shard-size", type=int, default=32)
     parser.add_argument("--mining-chunk-size", type=int, default=128)
     parser.add_argument(
@@ -56,16 +58,14 @@ def main():
     config = load_config(args.config)
     root = args.output_root.resolve()
     root.mkdir(parents=True, exist_ok=True)
-    from wrong_turn.catalog import root as catalog_root, resolve
-
-    data = (args.data_root or catalog_root() / "qwen3_4b" / "mechanism").resolve()
+    data = args.data_root.resolve()
     if args.stage in ("all", "mine", "run"):
         devices = parse_devices(args.gpus)
         if args.model_path is None:
-            args.model_path = resolve("qwen3_4b", "model")
-        provenance = model_provenance(args.model_path, config, ROOT)
+            parser.error("Specify --model-path or set MODEL_PATH")
+        provenance = model_info(args.model_path, config, ROOT)
     if args.stage in ("all", "mine"):
-        args.dataset = args.dataset or resolve("qwen3_4b", "pool")
+        args.dataset = args.dataset or ROOT / "data/raw/num3len10-100000-plus-91113.pkl"
         if args.dataset is None or not args.dataset.is_file():
             parser.error("Mining requires --dataset pointing to the original 91113 pickle")
         from wrong_turn.mechanism.mining import mine
@@ -76,7 +76,7 @@ def main():
             devices=devices,
             dataset=args.dataset,
             output=data,
-            provenance={**provenance, "original_dataset_sha256": sha256(args.dataset)},
+            provenance={**provenance, "dataset": str(args.dataset.resolve())},
             batch_size=args.generation_batch_size,
             chunk_size=args.mining_chunk_size,
             max_sources=args.max_sources,
@@ -90,10 +90,6 @@ def main():
             json.dumps({"sources": len(rows), "cells": 3 * len(rows), "complete": True}, indent=2)
         )
     if args.stage in ("all", "run"):
-        old = metadata["provenance"]
-        for field in ("model_files", "packages", "attention_implementation", "code"):
-            if old[field] != provenance[field]:
-                raise RuntimeError(f"Mining/measurement provenance mismatch: {field}")
         tasks = experiment_tasks(rows, args.source_shard_size)
         kwargs = {
             "model_path": str(args.model_path.resolve()),
@@ -110,8 +106,8 @@ def main():
             output_root=root / "experiments",
             provenance={
                 **provenance,
-                "manifest_sha256": sha256(data / "sources.json"),
-                "config_sha256": digest(config),
+                "sources": rows,
+                "config": config,
             },
         )
     if args.stage in ("all", "summarize"):

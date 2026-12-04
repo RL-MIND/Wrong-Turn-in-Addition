@@ -1,5 +1,4 @@
 from collections import Counter
-import hashlib
 import json
 from pathlib import Path
 import struct
@@ -32,7 +31,7 @@ def weight_metadata(path):
         header = json.loads(raw)
         if not isinstance(header, dict):
             raise ValueError("Invalid safetensors header object: " + file.name)
-        headers[file.name] = hashlib.sha256(prefix + raw).hexdigest()
+        headers[file.name] = size
         for name, tensor in header.items():
             if name == "__metadata__":
                 continue
@@ -43,7 +42,7 @@ def weight_metadata(path):
                 counts[dtype] += 1
     if not headers or not counts:
         raise ValueError("No floating-point safetensors weights found")
-    return {"floating_tensor_counts": dict(counts), "weight_header_sha256": headers}
+    return {"floating_tensor_counts": dict(counts), "weight_header_bytes": headers}
 
 
 def checkpoint_precision(path):
