@@ -77,7 +77,7 @@ Run commands from the repository root. Use the local path to **Qwen3-4B-Instruct
 python src/generate.py --model-path /path/to/Qwen3-4B-Instruct-2507
 ```
 
-This generates natural greedy answers, selects first-error and correct-control sources, and constructs matched A/B/C cases under `data/cases/`. It starts with the included question pool and uses seeded synthetic candidates when needed to fill the paper's quotas.
+This generates natural greedy answers, selects first-error and correct-control sources, and constructs matched A/B/C cases under `data/cases/`. 
 
 ### Step 2 — Run causal experiments
 
