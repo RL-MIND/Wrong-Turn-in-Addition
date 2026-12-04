@@ -1,92 +1,207 @@
 # A Wrong Turn in Addition
 
-Code candidate for *A Wrong Turn in Addition: Generation, Routing, and Correction of Arithmetic Errors in LLMs*.
+Code for *A Wrong Turn in Addition: Generation, Routing, and Correction of Arithmetic Errors in LLMs*.
 
-Current work focuses on CPU data indexing and the figure input map in `docs/figures.md`. Qwen3-30B GPU validation is deferred. The data index consolidates references and reports source-family split collisions without copying or deleting historical datasets; see `data/README.md`.
+This repository investigates how a wrong arithmetic digit is generated, how reading it back changes subsequent computation, and how routing and entropy can guide correction. The main workflow is:
 
-This is a validation candidate, not the completed publication release. It is based on the supplied 31-page paper and server source snapshot from 2026-11-23. Historical numerical results have not been relabeled as outputs of the corrected implementation.
+**Generate matched cases → run causal interventions → summarize measurements and plot trends.**
 
-## Public question pool
+The walkthrough uses **Qwen3-4B-Instruct-2507** and the included question pool. It does not require our original server directories. The main-model suite implements carry interventions, read-back component/head scans, target-edge interventions and A/B/C margin/entropy comparisons. See [Figure coverage](#figure-coverage) for analyses still being integrated.
 
-The repository includes `data/raw/num3len10-100000-plus-91113.pkl`: 91,113 candidate questions with three ten-digit operands and eleven-digit sums. SHA-256: `700275e6ec7238a62643d66b88c03f69f3d72fe129bf28583b7db98b86211d3c`. This is the candidate arithmetic pool, not already selected A/B/C cases or a frozen evaluation set. Model generation and the paper's cohort/counterfactual checks determine eligible cases.
-
-The main-model pool resolves to this bundled file when no local catalog entry is present. Supply your own model path; no original server dataset directory is required for this pool. Other private datasets, weights, generated features and run outputs remain ignored by Git.
-
-```bash
-export PYTHONPATH="$PWD/src"
-python -m wrong_turn mechanism mine --model-path "$MODEL_PATH" --gpus 0 --output-root runs/qwen3_4b/mechanism
-```
-
-This mines the configured full cohorts and can be a substantial run. The repository remains a publication candidate with the limitations listed below.
-
-## Layout
+## Repository layout
 
 ```text
-configs/                 Paper mechanism configuration
-src/wrong_turn/          Shared data, arithmetic, correction and analysis code
-src/wrong_turn/mechanism/ Main-model sampling, interventions and aggregation
-src/wrong_turn/baselines/ Supervised baselines and probe training
-scripts/                 Experiment and validation entry points
-tests/                   CPU protocol and regression checks
-data/                    Ignored local catalog and external data references
+configs/mechanism.json
+scripts/mechanism.py
+data/raw/num3len10-100000-plus-91113.pkl
+src/wrong_turn/mechanism/
+src/wrong_turn/protocol.py
+src/wrong_turn/routing.py
+src/wrong_turn/recurrent.py
+src/wrong_turn/baselines/
+src/wrong_turn/plots.py
+tests/
 ```
 
-Use an existing model-compatible environment first. `requirements.txt` lists dependencies, not a tested version lock. Validation records installed versions; the final release must pin the successfully tested environment.
+`configs/` defines the protocol. `mechanism/` contains case generation, interventions, aggregation and mechanism plots. Routing, recurrent-state measurement and correction decisions are shared by the correction runners. Generated cases, activations and results remain local.
 
-The Qwen3-4B validation candidate v1 passed its 13 CPU checks and a real-model smoke check on an RTX 3090. `docs/validation_qwen3_4b_v1.json` records the exact source fingerprints and measured errors. Qwen3.5-4B subsequently passed the adapter check with the PyTorch recurrent fallback; see `docs/validation_qwen35_4b_v3.json`. `constraints-qwen3_4b-smoke.txt` records six installed dependency versions, not a complete environment lock or validation of all models. The current revision has 58 CPU checks. The server also verified registration of all five model/test inputs and the main-model pool, without copying or deleting raw data; see `docs/data_registration_v2.json`.
+## Installation
+
+Use Python 3.10 or newer and a CUDA-compatible PyTorch environment. Run commands from the repository root:
 
 ```bash
+git clone https://github.com/THA-NJU/Wrong-Turn-in-Addition.git
+cd Wrong-Turn-in-Addition
+pip install -r requirements.txt
 export PYTHONPATH="$PWD/src"
-python -m wrong_turn --help
-python -m unittest discover -s tests -v
 ```
 
-## Mechanism experiments
-
-The main position is 1; additional positions are 0, 3, 6 and 9. Internal positions require 200 sources per carry transition in each of the first-error and correct-control cohorts. Correct controls and counterfactuals must be naturally correct through the target position. All non-target answer digits remain fixed. Position 0 uses the prompt-boundary key and is reported separately.
+Download `Qwen/Qwen3-4B-Instruct-2507`, including its weights, configuration and tokenizer, and set its local directory. Loading is local-only; the original `Qwen3-4B` checkpoint is a different model.
 
 ```bash
-python -m wrong_turn mechanism all --model-path "$MODEL_PATH" --dataset "$POOL_PATH" --output-root runs/qwen3_4b/mechanism --gpus 0
+export MODEL_PATH=/absolute/path/to/Qwen3-4B-Instruct-2507
+export GPUS=0
+export CASE_DIR="$PWD/data/qwen3_4b/mechanism"
+export RUN_DIR="$PWD/runs/qwen3_4b/mechanism"
 ```
 
-Mining writes a new manifest and refuses to resume under a different protocol. Existing full-answer-correct manifests must not be reused. Numeric replay and identity-patch checks fail closed. The current generator uses a deterministic adjacent-column DPCF construction; this is an explicit implementation choice within the paper's lower-column constraints.
+For multiple GPUs, use a list such as `GPUS=0,1`. The mechanism suite distributes work across workers, each loading the main model on its assigned GPU. Start with the conservative batch settings below. [constraints-qwen3_4b-smoke.txt](constraints-qwen3_4b-smoke.txt) records tested dependency versions, not a complete portable environment lock; install a PyTorch wheel suitable for your CUDA environment.
 
-The default mechanism dataset lives at `$WRONG_TURN_DATA/qwen3_4b/mechanism`, independently of the run output directory. Without `WRONG_TURN_DATA`, the root is the repository's ignored `data/` directory. Set `--data-root` explicitly to inspect a different manifest. If omitted, model and pool paths are resolved from the local catalog.
+## Dataset and matched cases
 
-## Correction
+The included pool contains **91,113 candidate questions**, each adding three ten-digit positive integers with an eleven-digit answer:
+
+```text
+data/raw/num3len10-100000-plus-91113.pkl
+```
+
+SHA-256: `700275e6ec7238a62643d66b88c03f69f3d72fe129bf28583b7db98b86211d3c`.
+
+These are operands, not preselected errors or A/B/C cases. The generator obtains natural full-vocabulary greedy answers and constructs matched conditions at answer position `p`, counted from zero at the leftmost answer digit:
+
+| Case | Context | Digit read back at `p` |
+| --- | --- | --- |
+| A | Original addition question | Naturally wrong adjacent digit in the first-error cohort |
+| B | Same original question | Correct target digit replaces A's digit |
+| C | Carry-counterfactual question | Same digit as A, now correct in the changed context |
+
+All conditions use the corresponding correct prefix before `p`. A and B are paired read-back conditions on the same source. C must also be naturally correct through `p`; a suitable arithmetic answer alone is insufficient.
+
+A separate **correct-control cohort** starts from an original trajectory naturally correct through `p`. Its A branch is an adjacent-digit intervention, not a natural error; B uses the original correct digit, and C uses the matched counterfactual context. Correctness after `p` is not required for selecting correct controls or C.
+
+Case construction enforces:
+
+- Only lower-significance operand digits change in the carry counterfactual; the target raw sum stays fixed.
+- The input carry flips by one, and every non-target answer digit stays unchanged.
+- Interior positions use `0→1`, `1→0`, `1→2` and `2→1`; position 0 uses only `1↔2` and its prompt-boundary key.
+- Original/counterfactual operand permutations cannot be reused across selected sources, positions or cohorts. Routing scores do not select cases.
+
+The configuration covers main position **1** and supplemental positions **0, 3, 6, 9**, with **200 sources per applicable cohort/position/transition**: 7,200 sources and 21,600 A/B/C condition rows. Balanced mechanism cohorts do not estimate natural error frequencies.
+
+## Quick start
+
+### Step 1 — Generate cases
+
+The generation entry point is the `mine` stage of `scripts/mechanism.py`. It generates natural trajectories, selects eligible sources, constructs strict carry counterfactuals, and saves the matched cases:
 
 ```bash
-python -m wrong_turn data --model qwen3_4b --role model --path "$MODEL_PATH"
-python -m wrong_turn data --model qwen3_4b --role test --path "$TEST_JSON"
-python -m wrong_turn correct --model qwen3_4b --gpus 0 --output runs/qwen3_4b/correction
+python -B scripts/mechanism.py mine \
+  --model-path "$MODEL_PATH" \
+  --dataset data/raw/num3len10-100000-plus-91113.pkl \
+  --data-root "$CASE_DIR" \
+  --output-root "$RUN_DIR" \
+  --gpus "$GPUS" \
+  --generation-batch-size 1
 ```
 
-Profiles: `qwen3_4b`, `qwen3_30b`, `qwen35_4b`, `qwen38_27b`, `gemma3_4b`. The default methods are Original, Entropy-only and Route/Recurrent+Entropy. Supervised methods additionally require registered source-disjoint training data; use `--methods original,target_state,next_state,dual_stream,re_prompting,steering`.
+The sampler uses the supplied pool first, then seeded synthetic candidates when necessary. This command targets the configured paper-scale quotas; it is not a small demonstration. `--max-sources` limits candidates examined, not accepted cases. If that budget is exhausted, inspect `coverage.csv` and resume with the same generation settings and a larger budget. An incomplete cohort is not marked successful.
 
-Head-based correction compares three independent cached read-backs, applies the paper's directional pair or unresolved three-candidate fallback, and adopts the chosen branch's complete cache. Recurrent correction uses innovation energy to propose a neighbor and strict entropy improvement at every configured layer to accept it. Next-state probes read the current greedy proposal once and directly predict the target digit. EOS pads missing answer positions as incorrect. All methods generate their own prefixes.
+| File under `CASE_DIR` | Contents |
+| --- | --- |
+| `sources.json` | Questions, truths, natural generations, positions, carry transitions and cohort labels |
+| `cells.csv` | Explicit A/B/C contexts, prefixes and read-back digits |
+| `coverage.csv` | Required, observed and missing counts per stratum |
+| `generation_audit/` | Candidate-generation records |
+| `manifest.json` | Configuration and input/model/code provenance |
+| `checkpoint.json` | Mining resume state |
+| `_SUCCESS` | Written after required quotas and construction checks pass |
+
+Validate the generated cases:
 
 ```bash
-python -m wrong_turn plot --input runs/qwen3_4b/correction/summary.json --output runs/qwen3_4b/correction/figures/accuracy
+python -B scripts/mechanism.py validate \
+  --data-root "$CASE_DIR" \
+  --output-root "$RUN_DIR"
 ```
 
-## Validation and remaining scope
+Construction rules are implemented in [sampling.py](src/wrong_turn/mechanism/sampling.py) and [mining.py](src/wrong_turn/mechanism/mining.py).
 
-`scripts/validate_release.py` checks syntax, absence of code comments, CPU regression tests, and optionally actual Qwen3-4B cached Q/K, entropy, cache isolation and identity patches. Passing this smoke test does not reproduce the paper's numerical tables.
-
-Use the registered model paths for a small cross-model adapter check:
+### Step 2 — Run experiments on those cases
 
 ```bash
-python scripts/validate_adapters.py --gpus 0,2 --models qwen35_4b,gemma3_4b --output outputs/adapter_check
+python -B scripts/mechanism.py run \
+  --model-path "$MODEL_PATH" \
+  --data-root "$CASE_DIR" \
+  --output-root "$RUN_DIR" \
+  --gpus "$GPUS" \
+  --source-batch-size 1 \
+  --parallel-conditions 1
 ```
 
-The models run sequentially in separate processes on the listed GPUs in round-robin order. Each uses one synthetic addition question. Checks cover native final projection, capture-only equivalence, independent cache copies, full-prefix entropy, cached greedy replay, and head decisions or recurrent innovation versus the native state update. All requested models are attempted even if a worker fails. One `release_adapter_check.tar.gz` contains the results and logs. Inventory includes checkpoint sizes for all registered models; no large model is loaded unless explicitly selected. A memory estimate is not a successful model validation.
+This reads the saved manifest rather than resampling cases. It measures pre-target carry interventions, bidirectional A/B component and head interventions, target-edge and Q/K/V substitutions, and post-read-back endpoints. Raw measurements and worker receipts are saved under `RUN_DIR/experiments/`.
 
-For models that require multiple GPUs, add `--model-parallel`. Each worker then sees the complete GPU list and uses the loader's automatic placement, while models still run sequentially. Device assignments and precision provenance are included in the returned report.
+Keep the checkpoint, code, environment and protocol consistent between generation and measurement. Outputs are reused only when recorded identities match. Intervention settings are in [mechanism.json](configs/mechanism.json), [model.py](src/wrong_turn/mechanism/model.py) and [measurements.py](src/wrong_turn/mechanism/measurements.py).
+
+### Step 3 — Summarize and draw figures
 
 ```bash
-python scripts/validate_adapters.py --gpus 0,1,2,3 --model-parallel --models gemma3_4b,qwen3_30b,qwen38_27b --output outputs/remaining_adapter_check
+python -B scripts/mechanism.py summarize \
+  --data-root "$CASE_DIR" \
+  --output-root "$RUN_DIR"
 ```
 
-Precision selection reads explicit fields from the on-disk text configuration, then the top-level configuration, without treating a library-generated default as checkpoint metadata. If neither declares a dtype, fallback requires a single supported floating dtype in the stored weight headers. Conflicting, ambiguous or unsupported declarations fail explicitly. Header parsing follows the [safetensors format](https://github.com/safetensors/safetensors#format) and does not read the tensor payloads.
+Summarization checks required conditions, computes stratified bootstrap summaries, and generates plots without loading the model:
 
-Still required before publication: validate all five model adapters, integrate the remaining cross-model mechanism and appendix figure pipelines, finish the complete per-figure input map, organize and verify the historical data catalog, pin environments, and review fresh full-run outputs. The paired local 5-NN geometry definition is implemented and tested but is not yet wired into the complete figure pipeline. No publish or push command is included in this candidate.
+```text
+runs/qwen3_4b/mechanism/
+  experiments/
+  summary/
+    endpoint_summary.csv
+    claim1_group_comparison.csv
+    routing_sources.csv
+    audit.json
+    figures/
+```
+
+See [summary.py](src/wrong_turn/mechanism/summary.py) for aggregation and plotting. Use `--no-figures` to export tables only. The `all` stage runs generation, experiments and summarization in sequence with the same paths.
+
+## Reading the phenomena and trends
+
+Start with position 1, then examine supplemental positions separately. Below, `{p}` is the answer position and `{cohort}` is `first_error` or `correct`. Figures are in `RUN_DIR/summary/figures/`; CSV tables are in `RUN_DIR/summary/`.
+
+| Question | Output | Comparison |
+| --- | --- | --- |
+| Does carry-sensitive computation affect the target decision? | `claim1_margin_pos{p}.png`, `claim1_group_comparison.csv` | Counterfactual-to-original patch effects across layers and FE/control cohorts |
+| Can steering rescue or induce errors? | `claim1_steering_pos{p}.png` | Intervention strength versus target-decision changes |
+| Where does read-back alter subsequent computation? | `claim2_components_pos{p}_{cohort}.png` | Bidirectional attention/MLP patch effects across layers |
+| Which late heads carry the effect? | `claim2_heads_pos{p}_{cohort}.png` | Head-wise attention-pattern patch effects at L34 |
+| Is the target edge causally involved? | `claim2_edge_pos{p}_{cohort}.png`, `claim3_qkv_pos{p}_{cohort}.png` | Target-edge and query/key/value substitutions |
+| Does the incompatible branch remain distinguishable? | `claim3_baseline_pos{p}_{cohort}.png` | A/B/C next-digit ground-truth margin and predictive entropy |
+| How do routing scores vary across sources? | `routing_sources.csv` | Per-source measurements for routing-address analysis |
+
+The paper motivates carry-sensitive target control, localized read-back routing, and lower next-digit margins/higher entropy for incompatible branches relative to matched compatible controls. Assess these trends using measured means, uncertainty intervals and source-level records. The code does not filter cases or declare success based on whether a desired trend appears. Fresh samples and runtime differences need not reproduce the exact reported numbers.
+
+## Inference-time correction
+
+Correction uses separate test questions, not the selected mechanism cases or training sources. The public candidate pool is not a frozen correction test set. Supply a validated 1,000-question JSON file or supported plain-record pickle:
+
+```bash
+export TEST_PATH=/absolute/path/to/test_questions.json
+python -m wrong_turn correct \
+  --model qwen3_4b \
+  --model-path "$MODEL_PATH" \
+  --questions "$TEST_PATH" \
+  --methods original,entropy_only,route \
+  --gpus "$GPUS" \
+  --output runs/qwen3_4b/correction
+
+python -m wrong_turn plot \
+  --input runs/qwen3_4b/correction/summary.json \
+  --output runs/qwen3_4b/correction/figures/accuracy
+```
+
+Profiles also exist for `qwen3_30b`, `qwen35_4b`, `qwen38_27b` and `gemma3_4b`; use matching checkpoints and test geometry. Head-based correction independently reads back three candidates and adopts the selected cache. Recurrent correction uses native innovation energy and per-layer entropy checks. Supervised baselines additionally require complete, source-disjoint training features; the two-question exporter check is not such a dataset.
+
+Decision rules are in [protocol.py](src/wrong_turn/protocol.py), head routing in [routing.py](src/wrong_turn/routing.py), recurrent measurements in [recurrent.py](src/wrong_turn/recurrent.py), and baseline inference in [evaluate.py](src/wrong_turn/baselines/evaluate.py).
+
+## Figure coverage
+
+The walkthrough produces mechanism diagnostic plots, not every camera-ready paper panel. Routing-address figure layouts, paired geometry/UMAP, probe-separability figures and cross-model mechanism pipelines still need integration. [docs/figures.md](docs/figures.md) maps figure inputs and remaining work. A fresh end-to-end run establishing the core trends with this release remains to be completed; smoke checks verify parts of the implementation, not the trends themselves.
+
+For implementation checks:
+
+```bash
+python -B -m unittest discover -s tests -v
+```
+
+Detailed evidence is in [VALIDATION.md](VALIDATION.md). Local data registration, migration and feature preparation are documented in [data/README.md](data/README.md); they are not prerequisites for the bundled-pool main-model walkthrough.

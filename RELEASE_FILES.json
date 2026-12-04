@@ -1,7 +1,7 @@
 {
   ".gitattributes": "d60f352d0db1404c70afb4bb8b2ca3fd1c610572aa40720e8a0b7baa7885418c",
   ".gitignore": "98e81d19823ee76f3a90c972f1544fe57db9c0a1b90f20beff66394bb2e28d4f",
-  "README.md": "9ce118b436dba2047c10e74cd427bc3dae59d7018c883ed436aa659d7ab08dc9",
+  "README.md": "96ad5455b8216a4fd9b7f7b8b9ed7c20cd3a5474736d94a4514de2a2709e17a9",
   "VALIDATION.md": "5c7e0de4633a3d978fe9fea6c570f068ce7c5b81c3e54dcb6a8c92433059e83e",
   "configs/legacy_inputs.json": "04b7305a8bdc22c7f53146bcb02f9ffddfd39bc79e88797b98ef08b38326d017",
   "configs/mechanism.json": "5e40ca7effe51f21d450de122ac59f37e0a11de72e7f34696639139c1a55461b",
@@ -10,7 +10,7 @@
   "data/raw/num3len10-100000-plus-91113.pkl": "700275e6ec7238a62643d66b88c03f69f3d72fe129bf28583b7db98b86211d3c",
   "docs/cache_diagnostics_v5.json": "e55a4e9e9f83c57cef79f235ce65f019ae738adfa18cbf564aaf9b6f5d9327e5",
   "docs/data_registration_v2.json": "8b197297da3bff955404b26331e2e2bfcc8d0274069b8f788fb5ced17cb20bf4",
-  "docs/figures.md": "600a3754b7025f9564284502774ca6b81e5c76313f0d141ac84387a2f36a1ec8",
+  "docs/figures.md": "8f9a33da83fbf5586424c922c86f76a29e658d035831168708adf9dd72920e1b",
   "docs/validation_qwen35_4b_v3.json": "03f91fab697ae860c21f3869cba2b0dfa08aa204ab58cbfd2e8e76ffd6efc50a",
   "docs/validation_qwen38_27b_v4.json": "39ec06d64bf3d7bc0f3d1401dca43518022da7ae985561b37618a3dfac186683",
   "docs/validation_qwen3_4b_v1.json": "0c9d01bc4787181f9ffb17bca1f664adfa23bad9ebbfeabd488848d0917a5085",
