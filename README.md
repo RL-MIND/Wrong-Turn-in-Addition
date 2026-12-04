@@ -8,12 +8,11 @@ This repository investigates how a wrong arithmetic digit is generated, how read
 
 The walkthrough uses **Qwen3-4B-Instruct-2507** and the included question pool. It does not require our original server directories. The main-model suite implements carry interventions, read-back component/head scans, target-edge interventions and A/B/C margin/entropy comparisons. See [Figure coverage](#figure-coverage) for analyses still being integrated.
 
-[![Paper overview: arithmetic error generation, read-back routing and downstream measurements](assets/fig1.png)](assets/fig1.pdf)
+![Paper overview: arithmetic error generation, read-back routing and downstream measurements](assets/fig1.png)
 
 ## Repository layout
 
 ```text
-assets/fig1.pdf
 assets/fig1.png
 configs/mechanism.json
 scripts/mechanism.py
@@ -27,7 +26,7 @@ src/wrong_turn/plots.py
 tests/
 ```
 
-`assets/` stores paper figures for the README; click the overview image to open the original PDF. `configs/` defines the protocol. `mechanism/` contains case generation, interventions, aggregation and mechanism plots. Routing, recurrent-state measurement and correction decisions are shared by the correction runners. Generated cases, activations and results remain local.
+`assets/` stores paper figures for the README. `configs/` defines the protocol. `mechanism/` contains case generation, interventions, aggregation and mechanism plots. Routing, recurrent-state measurement and correction decisions are shared by the correction runners. Generated cases, activations and results remain local.
 
 ## Installation
 

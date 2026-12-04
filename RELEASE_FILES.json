@@ -1,10 +1,9 @@
 {
   ".gitattributes": "8df22cc43d34bc5cf0e2ae4d1cd11a28ad8073b0e53f3ad51d1d693516d12b32",
   ".gitignore": "98e81d19823ee76f3a90c972f1544fe57db9c0a1b90f20beff66394bb2e28d4f",
-  "README.md": "eb4922ed79c089efd8aa3df1bd84647367eda52b80cdfbac420e0e9430ce87ad",
+  "README.md": "5b03a8e970041679925b593fa0db52cdad9b2294e2a3e901adf67fbdccace4d3",
   "VALIDATION.md": "5c7e0de4633a3d978fe9fea6c570f068ce7c5b81c3e54dcb6a8c92433059e83e",
-  "assets/fig1.pdf": "db6c340d968cdfc7640c1a1c025818f81cf4ab98d963f7174999f9a58b8eb9bf",
-  "assets/fig1.png": "0ba1a6b6b8acd0ead431b577a4fe20f9f45dd8349190a9f821e6619a0cba1449",
+  "assets/fig1.png": "fdb96cd5d7bf09d4aea8ff4461e13eb6e8764f8d05887fed52f8a73d723323e5",
   "configs/legacy_inputs.json": "04b7305a8bdc22c7f53146bcb02f9ffddfd39bc79e88797b98ef08b38326d017",
   "configs/mechanism.json": "5e40ca7effe51f21d450de122ac59f37e0a11de72e7f34696639139c1a55461b",
   "data/README.md": "fccf30aeef97ccd98cf5124ddc682b6a43e7ed2067d3aad53e9142c9f9047e85",
