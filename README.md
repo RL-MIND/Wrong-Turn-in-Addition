@@ -8,9 +8,13 @@ This repository investigates how a wrong arithmetic digit is generated, how read
 
 The walkthrough uses **Qwen3-4B-Instruct-2507** and the included question pool. It does not require our original server directories. The main-model suite implements carry interventions, read-back component/head scans, target-edge interventions and A/B/C margin/entropy comparisons. See [Figure coverage](#figure-coverage) for analyses still being integrated.
 
+[![Paper overview: arithmetic error generation, read-back routing and downstream measurements](assets/fig1.png)](assets/fig1.pdf)
+
 ## Repository layout
 
 ```text
+assets/fig1.pdf
+assets/fig1.png
 configs/mechanism.json
 scripts/mechanism.py
 data/raw/num3len10-100000-plus-91113.pkl
@@ -23,11 +27,11 @@ src/wrong_turn/plots.py
 tests/
 ```
 
-`configs/` defines the protocol. `mechanism/` contains case generation, interventions, aggregation and mechanism plots. Routing, recurrent-state measurement and correction decisions are shared by the correction runners. Generated cases, activations and results remain local.
+`assets/` stores paper figures for the README; click the overview image to open the original PDF. `configs/` defines the protocol. `mechanism/` contains case generation, interventions, aggregation and mechanism plots. Routing, recurrent-state measurement and correction decisions are shared by the correction runners. Generated cases, activations and results remain local.
 
 ## Installation
 
-Use Python 3.10 or newer and a CUDA-compatible PyTorch environment. Run commands from the repository root:
+Use Python 3.10 or newer and a CUDA-compatible PyTorch environment. The commands run directly from the repository; no package installation is needed beyond the dependencies in `requirements.txt`. Run commands from the repository root:
 
 ```bash
 git clone https://github.com/THA-NJU/Wrong-Turn-in-Addition.git
@@ -45,7 +49,7 @@ export CASE_DIR="$PWD/data/qwen3_4b/mechanism"
 export RUN_DIR="$PWD/runs/qwen3_4b/mechanism"
 ```
 
-For multiple GPUs, use a list such as `GPUS=0,1`. The mechanism suite distributes work across workers, each loading the main model on its assigned GPU. Start with the conservative batch settings below. [constraints-qwen3_4b-smoke.txt](constraints-qwen3_4b-smoke.txt) records tested dependency versions, not a complete portable environment lock; install a PyTorch wheel suitable for your CUDA environment.
+For multiple GPUs, use a list such as `GPUS=0,1`. The mechanism suite distributes work across workers, each loading the main model on its assigned GPU. Start with the conservative batch settings below. Install a PyTorch wheel suitable for your CUDA environment. The recorded main-model validation environment used PyTorch `2.11.0+cu128`, Transformers `5.13.0`, Accelerate `1.14.0`, NumPy `2.2.6`, h5py `3.12.1` and Matplotlib `3.10.9`. These are tested versions, not a complete environment lock or a guarantee for other versions.
 
 ## Dataset and matched cases
 
