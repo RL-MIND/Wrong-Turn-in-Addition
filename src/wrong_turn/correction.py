@@ -3,6 +3,7 @@ import uuid
 from pathlib import Path
 from .protocol import MODELS
 from .baselines.common import questions, atomic
+from .baselines.methods import TRAINED_METHODS, resolve_methods
 
 
 def run(args):
@@ -27,19 +28,7 @@ def run(args):
     }
     rows = questions(args.questions, profile)
     model_path, output = Path(args.model_path), Path(args.output)
-    selected = ["original"] + [m for m in args.methods.split(",") if m != "original"]
-    allowed = {
-        "original",
-        "entropy_only",
-        "route",
-        "target_state",
-        "next_state",
-        "dual_stream",
-        "steering",
-        "re_prompting",
-    }
-    if len(selected) != len(set(selected)) or not set(selected) <= allowed:
-        raise ValueError("Unknown or repeated methods")
+    selected = resolve_methods(args.methods)
     protocol = {
         "profile": profile,
         "questions": rows,
@@ -47,10 +36,12 @@ def run(args):
         "next_state_rule": "single greedy readback and direct probe argmax",
         "route_cache": "three independent clones; adopt selected complete cache",
     }
-    supervised = bool(set(selected) - {"original", "entropy_only", "route"})
+    supervised = bool(TRAINED_METHODS.intersection(selected))
     if supervised:
         if args.training_data is None:
-            raise ValueError("Supervised methods require registered 4000/1000 training data")
+            raise ValueError(
+                "Selected methods require --training-data with 4000 training and 1000 validation trajectories"
+            )
         protocol["training"] = str(Path(args.training_data).resolve())
     target = output / "protocol.json"
     if target.exists():

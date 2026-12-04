@@ -349,6 +349,9 @@ def summarize(*, run_root, manifest, config, output, make_figures=True):
     write_csv(destination / "routing_sources.csv", route_records)
     if make_figures:
         plot_summary(summary, config, destination / "figures")
+        from .routing_plot import plot_routing
+
+        plot_routing(rows, route_records, destination / "figures")
     audit = {
         "sources_per_stage": {stage: len(values) for (stage, values) in observed_sources.items()},
         "positions": list(POSITIONS),

@@ -26,7 +26,9 @@ def main(stage=None):
     parser.add_argument("--dataset", type=Path, help="Original num3len10-100000-plus-91113.pkl")
     parser.add_argument("--output-root", type=Path, default=Path("results/mechanism"))
     parser.add_argument("--data-root", type=Path, default=Path("data/cases"))
-    parser.add_argument("--config", type=Path, default=ROOT / "src/wrong_turn/mechanism/config.json")
+    parser.add_argument(
+        "--config", type=Path, default=ROOT / "src/wrong_turn/mechanism/config.json"
+    )
     parser.add_argument(
         "--gpus", default=os.environ.get("CUDA_VISIBLE_DEVICES", "0"), help="1--8 physical GPU IDs"
     )
@@ -42,7 +44,14 @@ def main(stage=None):
         help="Mining safety budget, including original pool; increase on resume if quotas remain incomplete",
     )
     parser.add_argument("--no-figures", action="store_true")
+    parser.add_argument(
+        "--routing-only",
+        action="store_true",
+        help="Plot Fig. 5 from existing sources.json and summary/routing_sources.csv without rerunning experiments",
+    )
     args = parser.parse_args()
+    if args.routing_only and args.stage != "summarize":
+        parser.error("--routing-only is available only for plotting")
     if (
         min(
             args.generation_batch_size,
@@ -59,6 +68,14 @@ def main(stage=None):
     root = args.output_root.resolve()
     root.mkdir(parents=True, exist_ok=True)
     data = args.data_root.resolve()
+    if args.routing_only:
+        from wrong_turn.mechanism.routing_plot import plot_routing_files
+
+        result = plot_routing_files(
+            data / "sources.json", root / "summary/routing_sources.csv", root / "summary/figures"
+        )
+        print(json.dumps(result, indent=2))
+        return
     if args.stage in ("all", "mine", "run"):
         devices = parse_devices(args.gpus)
         if args.model_path is None:
