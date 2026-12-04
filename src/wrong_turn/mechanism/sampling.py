@@ -7,16 +7,18 @@ TRANSITIONS = ((0, 1), (1, 0), (1, 2), (2, 1))
 COHORTS = ("first_error", "correct")
 
 
-def quota(position, before, after):
-    if position not in POSITIONS or (before, after) not in TRANSITIONS:
+def quota(position, before, after, positions=POSITIONS, count=200):
+    if position not in positions or (before, after) not in TRANSITIONS:
         raise ValueError("Unknown position/carry transition")
-    return 0 if position == 0 and 0 in (before, after) else 200
+    return 0 if position == 0 and 0 in (before, after) else count
 
 
-def expected_counts():
+def expected_counts(config=None):
+    positions = config["positions"] if config else POSITIONS
+    count = config["quota_per_cohort_position_transition"] if config else 200
     return {
-        (p, cohort, a, b): quota(p, a, b)
-        for p in POSITIONS
+        (p, cohort, a, b): quota(p, a, b, positions, count)
+        for p in positions
         for cohort in COHORTS
         for (a, b) in TRANSITIONS
     }
@@ -25,9 +27,9 @@ def expected_counts():
 def operands(question):
     pieces = tuple((part.strip() for part in question.split("+")))
     if len(pieces) != 3 or any(
-        (len(x) != 10 or not x.isascii() or (not x.isdigit()) or (x[0] == "0") for x in pieces)
+        (len(x) != len(pieces[0]) or not x.isascii() or (not x.isdigit()) or (x[0] == "0") for x in pieces)
     ):
-        raise ValueError("Expected exactly three natural ten-digit operands")
+        raise ValueError("Expected three positive operands of equal width")
     return pieces
 
 
@@ -43,24 +45,22 @@ def answer_and_carries(question):
     values = operands(question)
     answer = str(sum(map(int, values)))
     carry = 0
-    produced = [0] * 10
-    for column in range(9, -1, -1):
+    produced = [0] * len(values[0])
+    for column in range(len(values[0]) - 1, -1, -1):
         carry = (sum((int(x[column]) for x in values)) + carry) // 10
         produced[column] = carry
     return (answer, tuple(produced))
 
 
 def same_column_flip(question, position, target_carry):
-    if position not in POSITIONS:
-        raise ValueError("Only the five requested positions are allowed")
     values = operands(question)
     (answer, carries) = answer_and_carries(question)
-    if len(answer) != 11:
+    if len(answer) != len(values[0]) + 1 or not 0 <= position < len(values[0]):
         return None
     old_carry = carries[position]
     if (old_carry, target_carry) not in TRANSITIONS:
         return None
-    if not quota(position, old_carry, target_carry):
+    if not quota(position, old_carry, target_carry, range(len(values[0]))):
         return None
     delta = 10 * (target_carry - old_carry)
     original_digits = tuple((int(x[position]) for x in values))
@@ -81,7 +81,7 @@ def same_column_flip(question, position, target_carry):
                     changed[i] = values[i][:position] + str(digit) + values[i][position + 1 :]
                 new_question = " + ".join(changed)
                 (new_answer, new_carries) = answer_and_carries(new_question)
-                if len(new_answer) != 11 or new_carries[position] != target_carry:
+                if len(new_answer) != len(answer) or new_carries[position] != target_carry:
                     continue
                 if [i for (i, (a, b)) in enumerate(zip(answer, new_answer)) if a != b] != [
                     position
@@ -145,10 +145,10 @@ def make_triplet(
 ):
     question = canonical_question(question)
     (answer, carries) = answer_and_carries(question)
-    if len(answer) != 11 or position not in POSITIONS or cohort not in COHORTS:
+    if len(answer) != len(operands(question)[0]) + 1 or not 0 <= position < len(answer) - 1 or cohort not in COHORTS:
         raise ValueError("Invalid source geometry/cohort")
     (a, b) = (carries[position], int(target_carry))
-    if not quota(position, a, b):
+    if not quota(position, a, b, range(len(answer) - 1)):
         raise ValueError("Attempted to fill an excluded position/transition")
     expected = same_column_flip(question, position, b)
     if expected is None or flip != expected:
@@ -205,7 +205,7 @@ def cells(row):
     ]
 
 
-def coverage(rows):
+def coverage(rows, config=None):
     counts = Counter(
         ((r["answer_position"], r["cohort"], r["carry_from"], r["carry_to"]) for r in rows)
     )
@@ -219,17 +219,19 @@ def coverage(rows):
             "observed": counts[p, cohort, a, b],
             "missing": max(0, wanted - counts[p, cohort, a, b]),
         }
-        for ((p, cohort, a, b), wanted) in expected_counts().items()
+        for ((p, cohort, a, b), wanted) in expected_counts(config).items()
     ]
 
 
-def validate_manifest(rows, require_complete=True):
+def validate_manifest(rows, require_complete=True, config=None):
     seen = set()
     seen_equivalent = set()
     for row in rows:
         if row["source"] in seen:
             raise ValueError("Source reused across cohorts or positions")
         seen.add(row["source"])
+        if config and (len(operands(row["original_question"])[0]) != config["operand_digits"] or row["answer_position"] not in config["positions"]):
+            raise ValueError("Source geometry differs from the selected model")
         rebuilt = make_triplet(
             question=row["original_question"],
             generation=row["original_generation"],
@@ -249,7 +251,7 @@ def validate_manifest(rows, require_complete=True):
         if seen_equivalent & equivalent:
             raise ValueError("Original/Flip permutation-equivalent question reused across sources")
         seen_equivalent.update(equivalent)
-    table = coverage(rows)
+    table = coverage(rows, config)
     if any((r["observed"] > r["expected"] for r in table)):
         raise ValueError("A stratum exceeds its prescribed quota")
     if require_complete and any((r["missing"] for r in table)):

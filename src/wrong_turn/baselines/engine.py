@@ -9,7 +9,7 @@ from .common import PROMPT
 
 class Engine:
 
-    def __init__(self, path, reserve=6):
+    def __init__(self, path, reserve=6, attn_implementation=None):
         from accelerate import init_empty_weights, infer_auto_device_map
 
         config = transformers.AutoConfig.from_pretrained(
@@ -54,6 +54,7 @@ class Engine:
                 local_files_only=True,
                 trust_remote_code=True,
                 device_map=mapping,
+                **({"attn_implementation": attn_implementation} if attn_implementation else {}),
                 **{key: dtype},
             )
             .eval()

@@ -15,7 +15,7 @@ def carry_potential(question, position, answer_length):
     return sum(value % scale for value in values) / scale
 
 
-def routing_points(sources, records):
+def routing_points(sources, records, heads=(24, 27)):
     lookup = {}
     for record in records:
         key = (str(record["source"]), record["case"], int(record["head"]))
@@ -42,7 +42,7 @@ def routing_points(sources, records):
                 raise ValueError("Question and ground truth disagree")
             preferred = []
             tied = False
-            for head in (24, 27):
+            for head in heads:
                 key = (source, case, head)
                 if key not in lookup:
                     raise ValueError("Missing routing record: " + str(key))
@@ -88,14 +88,18 @@ def routing_points(sources, records):
     return points
 
 
-def plot_routing(sources, records, output, seed=20260924):
+def plot_routing(sources, records, output, seed=20260924, config=None):
     import matplotlib
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from matplotlib.lines import Line2D
 
-    points = routing_points(sources, records)
+    heads = config["claim2"]["heads_zero_based"] if config else (24, 27)
+    layer = config["claim2"]["routing_layer_one_based"] if config else 34
+    if not heads:
+        raise ValueError("This model uses recurrent writes instead of routing heads")
+    points = routing_points(sources, records, heads)
     if not points:
         raise ValueError("No routing points to plot")
     output = Path(output)
@@ -116,8 +120,8 @@ def plot_routing(sources, records, output, seed=20260924):
                 continue
             label, head = point["label"], point["head"]
             jitter = random.Random(str((seed, point["source"], label))).uniform(-0.014, 0.014)
-            offset = offsets[label] * (1 if head == 24 else -1)
-            y = (0 if head == 24 else 1) + offset + jitter
+            offset = offsets[label] * (1 if head == heads[0] else -1)
+            y = (0 if head == heads[0] else 1) + offset + jitter
             placed[(point["source"], label)] = (point["carry_potential"], y)
         for source in sorted({p["source"] for p in local if p["cohort"] == "first_error"}):
             a = placed.get((source, "A"))
@@ -155,7 +159,7 @@ def plot_routing(sources, records, output, seed=20260924):
             xlim=(0, 3),
             ylim=(-0.28, 1.28),
             yticks=(0, 1),
-            yticklabels=("L34H24", "L34H27"),
+            yticklabels=tuple(f"L{layer}H{head}" for head in heads),
             xlabel=rf"Carry potential $\Phi_{{{position}}}$",
         )
         ax.grid(axis="x", linewidth=0.4, alpha=0.25)
@@ -189,8 +193,8 @@ def plot_routing(sources, records, output, seed=20260924):
     return {"figures": outputs, "assignments": dict(Counter(point["status"] for point in points))}
 
 
-def plot_routing_files(sources, routing, output):
+def plot_routing_files(sources, routing, output, config=None):
     rows = json.loads(Path(sources).read_text(encoding="utf-8"))
     with Path(routing).open(encoding="utf-8", newline="") as stream:
         records = list(csv.DictReader(stream))
-    return plot_routing(rows, records, output)
+    return plot_routing(rows, records, output, config=config)

@@ -15,10 +15,11 @@ def digest(value):
 
 
 def parse_devices(text):
-    devices = tuple((piece.strip() for piece in text.split(",")))
+    devices = tuple(piece.strip() for piece in (text.split(";") if ";" in text else text.split(","))) if isinstance(text, str) else tuple(text)
     if not 1 <= len(devices) <= 8 or any((not x for x in devices)):
         raise ValueError("Specify 1 to 8 devices in CUDA_VISIBLE_DEVICES")
-    if len(set(devices)) != len(devices):
+    physical = [piece.strip() for group in devices for piece in group.split(",")]
+    if len(set(physical)) != len(physical):
         raise ValueError("Repeated physical GPU identifiers are not allowed")
     return devices
 
@@ -98,7 +99,7 @@ def _worker(device, factory_path, factory_kwargs, pending, events, stopped, root
 
 
 def run_pool(*, tasks, devices, factory, factory_kwargs, output_root, provenance):
-    devices = parse_devices(",".join(devices))
+    devices = parse_devices(devices)
     if not tasks:
         raise ValueError("Refuse an empty experiment")
     names = [t["id"] for t in tasks]

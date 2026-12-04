@@ -213,7 +213,7 @@ class Worker:
         for recipient, donor in (("A", "B"), ("B", "A")):
             operations = []
             direction = recipient + "_from_" + donor
-            for layer in range(36):
+            for layer in range(len(engine.layers)):
                 for kind in ("attention", "mlp"):
                     operations.append(
                         {
@@ -224,25 +224,6 @@ class Worker:
                             "experiment": "component_scan",
                         }
                     )
-            for head in range(32):
-                for scan_mode in self.config["claim2"]["head_scan_modes"]:
-                    replacement = (
-                        state[donor]["head_output"][:, [head]]
-                        if scan_mode == "head_output"
-                        else engine.head_replacement(
-                            state[recipient], state[donor], (head,), "full_pattern"
-                        )
-                    )
-                    operations.append(
-                        {
-                            "name": f"{direction}_H{head}_{scan_mode}",
-                            "layer": 33,
-                            "kind": "heads",
-                            "heads": (head,),
-                            "replacement": replacement,
-                            "experiment": "head_" + scan_mode,
-                        }
-                    )
             if position >= 0:
                 for heads in self.config["claim2"]["head_groups"]:
                     label = "_".join((f"H{h}" for h in heads))
@@ -250,7 +231,7 @@ class Worker:
                         operations.append(
                             {
                                 "name": f"{direction}_edge_{label}_{mode}",
-                                "layer": 33,
+                                "layer": engine.routing_layer - 1,
                                 "kind": "heads",
                                 "heads": heads,
                                 "replacement": engine.head_replacement(
@@ -275,6 +256,44 @@ class Worker:
                     component=operation["kind"],
                     heads="_".join(map(str, operation.get("heads", ()))),
                 )
+        if self.config["claim2"].get("innovation_layers"):
+            from .recurrent import measure_recurrent
+
+            for row, triplet in zip(rows, triplets):
+                target = [int(row["original_answer"][row["answer_position"] + 1])]
+                for name, recipient, donor, kind, group, logits, base in measure_recurrent(engine, triplet, self.config):
+                    output += self._records(
+                        [row], engine.metric(logits, target), engine.metric(base, target), name,
+                        stage="claim23", experiment="recurrent", recipient_case=recipient,
+                        donor_case=donor, component=kind, layers="_".join(map(str, group)),
+                    )
+            return output, []
+        scan_layers = self.config["claim2"].get("head_scan_layers_one_based", [engine.routing_layer])
+        for layer in scan_layers:
+            engine.set_attention(layer - 1)
+            scan = engine.capture(prompts["A"] + prompts["B"], components=False)
+            scans = {case: engine.select(scan, slice(i * n, (i + 1) * n))
+                     for i, case in enumerate(("A", "B"))}
+            for recipient, donor in (("A", "B"), ("B", "A")):
+                operations = []
+                for head in range(engine.site.num_heads):
+                    for mode in self.config["claim2"]["head_scan_modes"]:
+                        name = f"{recipient}_from_{donor}_H{head}_{mode}"
+                        if layer != engine.routing_layer:
+                            name = f"{recipient}_from_{donor}_L{layer}_H{head}_{mode}"
+                        operations.append({
+                            "name": name, "layer": layer - 1, "kind": "heads", "heads": (head,),
+                            "replacement": engine.head_replacement(scans[recipient], scans[donor], (head,), mode),
+                        })
+                for operation, metrics in engine.patched(prompts[recipient], operations, truth,
+                                                          parallel_conditions=self.parallel_conditions):
+                    output += self._records(
+                        rows, metrics, baseline[recipient], operation["name"],
+                        stage="claim23", experiment="head_full_pattern", recipient_case=recipient,
+                        donor_case=donor, layer=layer, component="heads",
+                        heads=str(operation["heads"][0]),
+                    )
+        engine.set_attention(engine.routing_layer - 1)
         interventions = (
             ("A", "B", "Q"),
             ("B", "A", "Q"),
@@ -297,7 +316,7 @@ class Worker:
                     operations.append(
                         {
                             "name": f"{target}_{component}_from_{donor}_{label}",
-                            "layer": 33,
+                            "layer": engine.routing_layer - 1,
                             "kind": "heads",
                             "heads": heads,
                             "replacement": engine.head_replacement(
@@ -330,7 +349,7 @@ class Worker:
                     experiment="qkv",
                     recipient_case=recipient,
                     donor_case=operation["donor"],
-                    layer=34,
+                    layer=engine.routing_layer,
                     component=operation["qkv_component"],
                     heads="_".join(map(str, operation["heads"])),
                 )
@@ -356,7 +375,7 @@ class Worker:
             scores.extend(engine.edge_scores(captured))
         result = []
         for row, case, d, candidate, index in metadata:
-            for head_index, head in enumerate((24, 27)):
+            for head_index, head in enumerate(self.config["claim2"]["heads_zero_based"]):
                 result.append(
                     {
                         **_meta(row),

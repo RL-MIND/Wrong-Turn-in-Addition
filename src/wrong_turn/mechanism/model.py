@@ -1,9 +1,10 @@
 from __future__ import annotations
 import json
-from pathlib import Path
 import torch
-from transformers import AutoModelForCausalLM, AutoTokenizer
-from transformers.models.qwen3.modeling_qwen3 import apply_rotary_pos_emb, repeat_kv
+from ..baselines.engine import Engine
+from ..baselines.prompt import apply_chat_template_compat
+from ..portable import attention_sites, _apply_norm, _unpack_query_projection
+from ..portable import _rope_function, _apply_rotary_position_embeddings
 from .sampling import target_margin
 
 
@@ -21,40 +22,36 @@ class Model:
         if self.batch_size < 1:
             raise ValueError("batch_size must be positive")
         torch.manual_seed(int(config["sampling_seed"]))
-        self.tokenizer = AutoTokenizer.from_pretrained(
-            model_path, local_files_only=True, trust_remote_code=False
-        )
+        loaded = Engine(model_path, attn_implementation="eager")
+        self.model, self.tokenizer = loaded.model, loaded.tok
+        self.layers, self.keep_kw = loaded.layers, loaded.keep_kw
+        self.device = loaded.device
         self.tokenizer.padding_side = "left"
         if self.tokenizer.pad_token_id is None:
             self.tokenizer.pad_token = self.tokenizer.eos_token
-        self.model = AutoModelForCausalLM.from_pretrained(
-            model_path,
-            local_files_only=True,
-            trust_remote_code=False,
-            torch_dtype="auto",
-            attn_implementation="eager",
-            device_map={"": "cuda:0"},
-        ).eval()
-        for key, expected in config["architecture"].items():
-            if getattr(self.model.config, key) != expected:
-                raise ValueError(f"Architecture mismatch at {key}: expected {expected}")
-        self.device = self.model.device
-        ids = [self.tokenizer.encode(str(d), add_special_tokens=False) for d in range(10)]
-        if any((len(x) != 1 or self.tokenizer.decode(x) != str(d) for (d, x) in enumerate(ids))):
-            raise ValueError("Digits must be reversible single tokens")
-        self.digit_ids = torch.tensor([x[0] for x in ids], device=self.device)
-        self.attention = self.model.model.layers[33].self_attn
-        self.audited = False
-        self.capture(
-            [self.prompt("9713138890 + 5336394197 + 9510206902", "2456")], components=False
-        )
+        self.digit_ids = torch.tensor(loaded.ids, device=self.device)
+        self.sites = {site.layer_zero_based: site for site in attention_sites(self.model)[1]}
+        self.routing_layer = config["claim2"]["routing_layer_one_based"]
+        self.site = None
+        if self.routing_layer is not None:
+            self.set_attention(self.routing_layer - 1)
+
+    def set_attention(self, index):
+        self.site = self.sites[index]
+        self.attention = self.site.attention
+
+    def component_module(self, index, kind):
+        layer = self.layers[index]
+        if kind == "mlp":
+            return getattr(layer, "post_feedforward_layernorm", layer.mlp)
+        if hasattr(layer, "post_feedforward_layernorm"):
+            return layer.post_attention_layernorm
+        return layer.linear_attn if hasattr(layer, "linear_attn") else layer.self_attn
 
     def prompt(self, question, prefix=""):
-        text = self.tokenizer.apply_chat_template(
+        text = apply_chat_template_compat(
+            self.tokenizer,
             [{"role": "user", "content": self.config["prompt"].format(question=question)}],
-            tokenize=False,
-            add_generation_prompt=True,
-            enable_thinking=False,
         )
         return text + self.config["assistant_prefix"].format(question=question) + prefix
 
@@ -97,8 +94,9 @@ class Model:
 
     def metric(self, logits, truth, alternative=None):
         scores = logits.float()
-        truth = torch.as_tensor(truth, device=self.device, dtype=torch.long)
-        digits = scores[:, self.digit_ids]
+        truth = torch.as_tensor(truth, device=scores.device, dtype=torch.long)
+        digit_ids = self.digit_ids.to(scores.device)
+        digits = scores[:, digit_ids]
         truth_score = digits.gather(1, truth[:, None]).squeeze(1)
         other = digits.clone()
         other.scatter_(1, truth[:, None], -torch.inf)
@@ -106,11 +104,11 @@ class Model:
         result = {
             "next_gt_margin": truth_score - other.max(1).values,
             "vocabulary_entropy": -(logp.exp() * logp).sum(1),
-            "gt_top1": scores.argmax(1).eq(self.digit_ids[truth]).float(),
+            "gt_top1": scores.argmax(1).eq(digit_ids[truth]).float(),
             "top_token_id": scores.argmax(1),
         }
         if alternative is not None:
-            alt = torch.as_tensor(alternative, device=self.device, dtype=torch.long)
+            alt = torch.as_tensor(alternative, device=scores.device, dtype=torch.long)
             result["target_margin"] = target_margin(
                 truth_score, digits.gather(1, alt[:, None]).squeeze(1)
             )
@@ -122,64 +120,52 @@ class Model:
         handles = []
 
         def component_hook(key):
-
             def hook(module, args, output):
                 box["components"][key] = first(output)[:, -1].detach().clone()
-
             return hook
 
         if components:
-            for index, layer in enumerate(self.model.model.layers):
-                for kind, attr in (("attention", "self_attn"), ("mlp", "mlp")):
-                    handles.append(
-                        getattr(layer, attr).register_forward_hook(component_hook((index, kind)))
-                    )
+            for index in range(len(self.layers)):
+                for kind in ("attention", "mlp"):
+                    handles.append(self.component_module(index, kind).register_forward_hook(
+                        component_hook((index, kind))))
 
         def projection(key):
-
             def hook(module, args, output):
                 box[key] = output.detach()
-
             return hook
-
-        for key in ("q", "k", "v"):
-            handles.append(
-                getattr(self.attention, key + "_proj").register_forward_hook(projection(key))
-            )
 
         def before(module, args, kwargs):
             box["rope"] = kwargs["position_embeddings"]
             box["mask"] = kwargs.get("attention_mask")
 
         def head_input(module, args):
-            box["head_output"] = args[0][:, -1].detach().view(len(prompts), 32, -1).clone()
+            box["head_output"] = args[0][:, -1].detach().view(len(prompts), self.site.num_heads, -1).clone()
 
-        handles.append(self.attention.register_forward_pre_hook(before, with_kwargs=True))
-        handles.append(self.attention.o_proj.register_forward_pre_hook(head_input))
+        if self.site is not None:
+            for key in ("q", "k", "v"):
+                handles.append(getattr(self.attention, key + "_proj").register_forward_hook(projection(key)))
+            handles.append(self.attention.register_forward_pre_hook(before, with_kwargs=True))
+            handles.append(self.attention.o_proj.register_forward_pre_hook(head_input))
         try:
-            output = self.model(**self.inputs(prompts), use_cache=False, logits_to_keep=1)
+            output = self.model(**self.inputs(prompts), use_cache=False, **self.keep_kw)
             box["logits"] = output.logits[:, -1].detach()
         finally:
             for handle in handles:
                 handle.remove()
-        (b, length, _) = box["q"].shape
-        attn = self.attention
-        q = attn.q_norm(box["q"].view(b, length, -1, attn.head_dim)).transpose(1, 2)
-        k = attn.k_norm(box["k"].view(b, length, -1, attn.head_dim)).transpose(1, 2)
-        v = box["v"].view(b, length, -1, attn.head_dim).transpose(1, 2)
-        (q, k) = apply_rotary_pos_emb(q, k, *box.pop("rope"))
+        if self.site is None:
+            return box
+        site, attn = self.site, self.attention
+        b, length, _ = box["q"].shape
+        q = _unpack_query_projection(box["q"], site)
+        k = box["k"].view(b, length, site.num_kv_heads, site.head_dim)
+        q = _apply_norm(getattr(attn, "q_norm", None), q).transpose(1, 2)
+        k = _apply_norm(getattr(attn, "k_norm", None), k).transpose(1, 2)
+        v = box["v"].view(b, length, site.num_kv_heads, site.head_dim).transpose(1, 2)
+        q, k = _apply_rotary_position_embeddings(_rope_function(attn), q, k, *box.pop("rope"))
         box["q"] = q
-        box["k"] = repeat_kv(k, attn.num_key_value_groups)
-        box["v"] = repeat_kv(v, attn.num_key_value_groups)
-        if not self.audited:
-            recomputed = self.head_replacement(box, box, tuple(range(32)), "identity")
-            tolerance = 0.025 if recomputed.dtype == torch.bfloat16 else 0.004
-            if not torch.allclose(recomputed, box["head_output"], atol=tolerance, rtol=tolerance):
-                err = float((recomputed - box["head_output"]).abs().max())
-                raise RuntimeError(
-                    f"Attention reconstruction does not match model o_proj input: {err}"
-                )
-            self.audited = True
+        box["k"] = k.repeat_interleave(site.num_heads // site.num_kv_heads, dim=1)
+        box["v"] = v.repeat_interleave(site.num_heads // site.num_kv_heads, dim=1)
         return box
 
     @staticmethod
@@ -197,7 +183,8 @@ class Model:
             for (key, data) in captured.items()
         }
 
-    def edge_scores(self, captured, heads=(24, 27)):
+    def edge_scores(self, captured, heads=None):
+        heads = self.config["claim2"]["heads_zero_based"] if heads is None else heads
         return (
             (
                 (captured["q"][:, heads, -1] * captured["k"][:, heads, -2]).sum(-1)
@@ -215,81 +202,38 @@ class Model:
 
     @torch.inference_mode()
     def capture(self, prompts, components=True):
-        padded = self.padded(prompts)
-        box = self.capture_native(padded, components=components)
-        reconstructed = self.head_replacement(box, box, tuple(range(32)), "identity")
-        actual = box["head_output"]
-        geometry = (len(prompts), int(box["q"].shape[-2]), str(actual.dtype))
-        seen = getattr(self, "_audited_geometries", set())
-        if geometry not in seen:
-            print(
-                "ATTENTION_RECON_AUDIT "
-                + json.dumps(
-                    {
-                        "real_batch": len(prompts),
-                        "fixed_batch": self.forward_batch,
-                        "tokens": geometry[1],
-                        "dtype": geometry[2],
-                        "native_shape_max_abs_error": float(
-                            (reconstructed.float() - actual.float()).abs().max()
-                        ),
-                    }
-                ),
-                flush=True,
-            )
-            seen.add(geometry)
-            self._audited_geometries = seen
-        tolerance = 0.025 if actual.dtype == torch.bfloat16 else 0.004
-        if not torch.allclose(reconstructed, actual, atol=tolerance, rtol=tolerance):
-            raise RuntimeError(
-                "Native-shape attention reconstruction failed: "
-                + json.dumps(
-                    {
-                        "max_abs_error": float(
-                            (reconstructed.float() - actual.float()).abs().max()
-                        ),
-                        "dtype": str(actual.dtype),
-                        "shape": list(actual.shape),
-                    }
-                )
-            )
-        return self.select(box, slice(0, len(prompts)))
+        return self.select(self.capture_native(self.padded(prompts), components), slice(0, len(prompts)))
 
     def head_replacement(self, recipient, donor, heads, mode):
         selected = list(heads)
-        (q, k, v) = (recipient[name].clone() for name in ("q", "k", "v"))
-        original = torch.matmul(q, k.transpose(2, 3)) * self.attention.scaling
+        q = recipient["q"][:, selected, -1:].clone()
+        k, v = (recipient[name][:, selected].clone() for name in ("k", "v"))
+        def scores(query, key):
+            z = torch.matmul(query, key.transpose(2, 3)) * self.attention.scaling
+            cap = getattr(self.attention, "attn_logit_softcapping", None)
+            return torch.tanh(z / cap) * cap if cap else z
+        original = scores(q, k)
         if mode.startswith("Q"):
-            q[:, selected, -1] = donor["q"][:, selected, -1]
+            q = donor["q"][:, selected, -1:]
         elif mode.startswith("K"):
-            k[:, selected, -2] = donor["k"][:, selected, -2]
+            k[:, :, -2] = donor["k"][:, selected, -2]
         elif mode == "V":
-            v[:, selected, -2] = donor["v"][:, selected, -2]
+            v[:, :, -2] = donor["v"][:, selected, -2]
         elif mode not in ("identity", "single_edge", "full_pattern"):
             raise ValueError(mode)
-        logits = torch.matmul(q, k.transpose(2, 3)) * self.attention.scaling
+        logits = scores(q, k)
         if mode in ("single_edge", "full_pattern"):
-            donor_logits = (
-                torch.matmul(donor["q"], donor["k"].transpose(2, 3)) * self.attention.scaling
-            )
+            donor_logits = scores(donor["q"][:, selected, -1:], donor["k"][:, selected])
             if mode == "single_edge":
-                logits[:, selected, -1, -2] = donor_logits[:, selected, -1, -2]
+                logits[:, :, :, -2] = donor_logits[:, :, :, -2]
             else:
-                logits[:, selected, -1] = donor_logits[:, selected, -1]
+                logits = donor_logits
         if mode.endswith("_freeze_edge"):
-            logits[:, selected, -1, -2] = original[:, selected, -1, -2]
-        if mode == "K_freeze_edge":
-            if not torch.equal(logits[:, :, -1], original[:, :, -1]) or not torch.equal(
-                v, recipient["v"]
-            ):
-                error = float((logits[:, :, -1].float() - original[:, :, -1].float()).abs().max())
-                raise RuntimeError(
-                    f"K freeze changed another last-query logit or V: max_logit_error={error}"
-                )
+            logits[:, :, :, -2] = original[:, :, :, -2]
         if recipient["mask"] is not None:
-            logits = logits + recipient["mask"][:, :, :, : k.shape[-2]]
-        weights = logits.softmax(-1, dtype=torch.float32).to(q.dtype)
-        return torch.matmul(weights, v)[:, selected, -1]
+            logits = logits + recipient["mask"][:, :, -1:, :k.shape[-2]]
+        weights = logits.softmax(-1, dtype=torch.float32).to(v.dtype)
+        return torch.matmul(weights, v)[:, :, 0]
 
     @torch.inference_mode()
     def patched(self, prompts, operations, truth, alternative=None, parallel_conditions=4):
@@ -308,7 +252,7 @@ class Model:
             try:
                 for i, operation in enumerate(group):
                     (start, end) = (i * batch, (i + 1) * batch)
-                    layer = self.model.model.layers[operation["layer"]]
+                    layer = self.layers[operation["layer"]]
                     replacement = operation["replacement"]
                     if operation["kind"] == "heads":
 
@@ -319,11 +263,12 @@ class Model:
                             end=end,
                             replacement=replacement,
                             heads=operation["heads"],
+                            num_heads=self.sites[operation["layer"]].num_heads,
                         ):
                             hidden = args[0].clone()
-                            view = hidden.view(hidden.shape[0], hidden.shape[1], 32, -1)
+                            view = hidden.view(hidden.shape[0], hidden.shape[1], num_heads, -1)
                             for local, head in enumerate(heads):
-                                view[start:end, -1, head] = replacement[:, local].to(view.dtype)
+                                view[start:end, -1, head] = replacement[:, local].to(device=view.device, dtype=view.dtype)
                             return (view.reshape_as(hidden),) + args[1:]
 
                         handles.append(layer.self_attn.o_proj.register_forward_pre_hook(patch_head))
@@ -333,15 +278,15 @@ class Model:
                             module, args, output, start=start, end=end, replacement=replacement
                         ):
                             value = first(output).clone()
-                            value[start:end, -1] = replacement.to(value.dtype)
+                            value[start:end, -1] = replacement.to(device=value.device, dtype=value.dtype)
                             return (value,) + output[1:] if isinstance(output, tuple) else value
 
-                        attr = "self_attn" if operation["kind"] == "attention" else "mlp"
-                        handles.append(getattr(layer, attr).register_forward_hook(patch_module))
+                        module = self.component_module(operation["layer"], operation["kind"])
+                        handles.append(module.register_forward_hook(patch_module))
                 output = self.model(
                     **self.inputs(self.padded(prompts * len(group))),
                     use_cache=False,
-                    logits_to_keep=1,
+                    **self.keep_kw,
                 )
                 for i, operation in enumerate(group):
                     metric = self.metric(

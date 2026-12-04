@@ -11,7 +11,6 @@ import random
 import time
 import traceback
 from .sampling import (
-    POSITIONS,
     answer_and_carries,
     canonical_question,
     source_key,
@@ -59,10 +58,10 @@ def _candidate_records(items, generations, need, config):
         question = item["question"]
         (answer, _) = answer_and_carries(question)
         counters["original_generations"] += 1
-        if len(answer) != 11:
+        if len(answer) != config["answer_digits"]:
             counters["answer_width_excluded"] += 1
             continue
-        for position in POSITIONS:
+        for position in config["positions"]:
             cohort = (
                 "correct" if generation[: position + 1] == answer[: position + 1] else "first_error"
             )
@@ -167,7 +166,7 @@ def mine(
     chunk_size=128,
     max_sources=2000000,
 ):
-    devices = parse_devices(",".join(devices))
+    devices = parse_devices(devices)
     root = Path(output).resolve()
     root.mkdir(parents=True, exist_ok=True)
     if chunk_size < 1 or max_sources < 1:
@@ -197,14 +196,14 @@ def mine(
                 )
         else:
             state = {"identity": identity, "next_index": 0, "rows": [], "seen": [], "counts": {}}
-        validate_manifest(state["rows"], require_complete=False)
+        validate_manifest(state["rows"], require_complete=False, config=config)
         counts = Counter(
             (
                 (r["answer_position"], r["cohort"], r["carry_from"], r["carry_to"])
                 for r in state["rows"]
             )
         )
-        expected = expected_counts()
+        expected = expected_counts(config)
         (root / "_SUCCESS").unlink(missing_ok=True)
         if dataset is None:
             original_pool = []
@@ -216,6 +215,8 @@ def mine(
             ):
                 raise ValueError("The original pickle must be a list of three-operand rows")
             original_pool = [canonical_question(" + ".join(map(str, row))) for row in raw]
+            if any(len(q.split("+")[0].strip()) != config["operand_digits"] for q in original_pool):
+                raise ValueError("Dataset operand width differs from the selected model")
             random.Random(config["sampling_seed"]).shuffle(original_pool)
         seen = set(state["seen"])
         used_questions = {
@@ -230,7 +231,7 @@ def mine(
                 f"{config['sampling_seed']}:supplement:{index - len(original_pool)}"
             )
             return (
-                " + ".join((str(rng.randrange(10**9, 10**10)) for _ in range(3))),
+                " + ".join((str(rng.randrange(10 ** (config["operand_digits"] - 1), 10 ** config["operand_digits"])) for _ in range(3))),
                 "uniform_supplement",
             )
 
@@ -312,11 +313,11 @@ def mine(
                     used_arithmetic.update(canonical_pair)
             state["seen"] = sorted(seen)
             _atomic_json(state_path, state)
-            table = coverage(state["rows"])
+            table = coverage(state["rows"], config)
             _write_table(root / "coverage.csv", table)
             need = [key for (key, value) in expected.items() if counts[key] < value]
             print(
-                f"mining: examined={state['next_index']} selected={len(state['rows'])}/7200 missing_strata={len(need)}",
+                f"mining: examined={state['next_index']} selected={len(state['rows'])}/{sum(expected.values())} missing_strata={len(need)}",
                 flush=True,
             )
         for _ in processes:
@@ -325,7 +326,7 @@ def mine(
             process.join(timeout=10)
             if process.is_alive() or process.exitcode != 0:
                 raise RuntimeError("Mining worker did not finish cleanly")
-        validate_manifest(state["rows"], require_complete=True)
+        validate_manifest(state["rows"], require_complete=True, config=config)
         rows = sorted(
             state["rows"],
             key=lambda row: (

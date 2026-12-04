@@ -14,23 +14,25 @@ from wrong_turn.mechanism.configuration import (
     experiment_tasks,
 )
 from wrong_turn.mechanism.workers import parse_devices, run_pool
+from wrong_turn.protocol import MODELS
 
 
 def main(stage=None):
-    parser = argparse.ArgumentParser(description="Main-model paper mechanism experiments")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--model", choices=tuple(MODELS), default="qwen3_4b")
     if stage is None:
         parser.add_argument("stage", choices=("all", "mine", "run", "summarize", "validate"))
     else:
         parser.set_defaults(stage=stage)
     parser.add_argument("--model-path", type=Path, default=os.environ.get("MODEL_PATH"))
-    parser.add_argument("--dataset", type=Path, help="Original num3len10-100000-plus-91113.pkl")
-    parser.add_argument("--output-root", type=Path, default=Path("results/mechanism"))
-    parser.add_argument("--data-root", type=Path, default=Path("data/cases"))
+    parser.add_argument("--dataset", type=Path)
+    parser.add_argument("--output-root", type=Path, default=None)
+    parser.add_argument("--data-root", type=Path, default=None)
     parser.add_argument(
         "--config", type=Path, default=ROOT / "src/wrong_turn/mechanism/config.json"
     )
     parser.add_argument(
-        "--gpus", default=os.environ.get("CUDA_VISIBLE_DEVICES", "0"), help="1--8 physical GPU IDs"
+        "--gpus", default=os.environ.get("CUDA_VISIBLE_DEVICES", "0")
     )
     parser.add_argument("--generation-batch-size", type=int, default=1)
     parser.add_argument("--source-batch-size", type=int, default=1)
@@ -60,27 +62,31 @@ def main(stage=None):
         < 1
     ):
         parser.error("Batch sizes, shard sizes, and mining budget must be positive")
-    config = load_config(args.config)
-    root = args.output_root.resolve()
+    config = load_config(args.config, args.model)
+    suffix = Path() if args.model == "qwen3_4b" else Path(args.model)
+    root = (args.output_root or Path("results/mechanism") / suffix).resolve()
     root.mkdir(parents=True, exist_ok=True)
-    data = args.data_root.resolve()
+    data = (args.data_root or Path("data/cases") / suffix).resolve()
     if args.routing_only:
         from wrong_turn.mechanism.routing_plot import plot_routing_files
 
         result = plot_routing_files(
-            data / "sources.json", root / "summary/routing_sources.csv", root / "summary/figures"
+            data / "sources.json", root / "summary/routing_sources.csv", root / "summary/figures", config=config
         )
         print(json.dumps(result, indent=2))
         return
     if args.stage in ("all", "mine", "run"):
         devices = parse_devices(args.gpus)
+        if args.model in ("qwen3_30b", "qwen38_27b") and ";" not in args.gpus:
+            devices = (",".join(devices),)
         if args.model_path is None:
             parser.error("Specify --model-path or set MODEL_PATH")
         provenance = model_info(args.model_path, config, ROOT)
     if args.stage in ("all", "mine"):
-        args.dataset = args.dataset or ROOT / "data/raw/num3len10-100000-plus-91113.pkl"
-        if args.dataset is None or not args.dataset.is_file():
-            parser.error("Mining requires --dataset pointing to the original 91113 pickle")
+        if args.dataset is None and args.model == "qwen3_4b":
+            args.dataset = ROOT / "data/raw/num3len10-100000-plus-91113.pkl"
+        if args.dataset is not None and not args.dataset.is_file():
+            parser.error("The selected dataset does not exist")
         from wrong_turn.mechanism.mining import mine
 
         mine(
@@ -89,7 +95,7 @@ def main(stage=None):
             devices=devices,
             dataset=args.dataset,
             output=data,
-            provenance={**provenance, "dataset": str(args.dataset.resolve())},
+            provenance={**provenance, "dataset": str(args.dataset.resolve()) if args.dataset else "uniform"},
             batch_size=args.generation_batch_size,
             chunk_size=args.mining_chunk_size,
             max_sources=args.max_sources,

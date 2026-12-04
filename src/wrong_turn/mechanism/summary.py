@@ -5,9 +5,8 @@ import random
 import json
 from pathlib import Path
 import numpy as np
-from .sampling import POSITIONS
 from .workers import validate_receipt
-from .configuration import read_manifest
+from .configuration import read_manifest, recurrent_conditions
 
 
 def write_csv(path, rows):
@@ -41,7 +40,7 @@ def expected_conditions(stage, cohort, position, config):
     if stage == "claim1":
         conditions = {"baseline_original", "baseline_flip"}
         conditions |= {
-            f"patch_L{layer}_{kind}" for layer in range(1, 37) for kind in ("attention", "mlp")
+            f"patch_L{layer}_{kind}" for layer in range(1, config["architecture"]["num_hidden_layers"] + 1) for kind in ("attention", "mlp")
         }
         mode = "rescue" if cohort == "first_error" else "induction"
         conditions |= {
@@ -54,14 +53,15 @@ def expected_conditions(stage, cohort, position, config):
     for direction in ("A_from_B", "B_from_A"):
         conditions |= {
             f"{direction}_L{layer}_{kind}"
-            for layer in range(1, 37)
+            for layer in range(1, config["architecture"]["num_hidden_layers"] + 1)
             for kind in ("attention", "mlp")
         }
-        conditions |= {
-            f"{direction}_H{head}_{mode}"
-            for head in range(32)
-            for mode in config["claim2"]["head_scan_modes"]
-        }
+        routing_layer = config["claim2"]["routing_layer_one_based"]
+        for layer in config["claim2"].get("head_scan_layers_one_based", [routing_layer]):
+            tag = "" if layer == routing_layer else f"L{layer}_"
+            conditions |= {f"{direction}_{tag}H{head}_{mode}"
+                           for head in range(config["architecture"]["num_attention_heads"])
+                           for mode in config["claim2"]["head_scan_modes"]}
         if position >= 0:
             conditions |= {
                 f"{direction}_edge_{'_'.join((f'H{h}' for h in heads))}_{mode}"
@@ -85,6 +85,7 @@ def expected_conditions(stage, cohort, position, config):
         for (recipient, donor, component) in interventions
         for heads in config["claim2"]["head_groups"]
     }
+    conditions |= {item[0] for item in recurrent_conditions(config)}
     return conditions
 
 
@@ -173,7 +174,7 @@ def summarize(*, run_root, manifest, config, output, make_figures=True):
             if source in observed_sources[task["stage"]]:
                 raise RuntimeError("Source assigned to multiple tasks in the same stage")
             observed_sources[task["stage"]].add(source)
-            if task["stage"] == "claim1":
+            if task["stage"] == "claim1" and config["claim1"]["steering_sites"]:
                 mode = "rescue" if row["cohort"] == "first_error" else "induction"
                 sign = -1 if mode == "rescue" else 1
                 for value in config["claim1"]["lambdas"]:
@@ -211,7 +212,7 @@ def summarize(*, run_root, manifest, config, output, make_figures=True):
             for source in task["source_ids"]:
                 row = lookup[source]
                 for case in ("A", "B", "C"):
-                    for head in (24, 27):
+                    for head in config["claim2"]["heads_zero_based"]:
                         scores = by_edge.pop((source, case, head), [])
                         d = row["original_digit"] if case == "B" else row["alternative_digit"]
                         if len(scores) != 3 or {int(x["candidate_digit"]) for x in scores} != {
@@ -241,7 +242,7 @@ def summarize(*, run_root, manifest, config, output, make_figures=True):
                         raw = (row["original_digit"] - row["carry_from"]) % 10
                         target_carry = (
                             min(row["carry_from"], row["carry_to"])
-                            if head == 24
+                            if head == config["claim2"]["heads_zero_based"][0]
                             else max(row["carry_from"], row["carry_to"])
                         )
                         expected_digit = (raw + target_carry) % 10
@@ -298,7 +299,7 @@ def summarize(*, run_root, manifest, config, output, make_figures=True):
         labels = set(strata) == (
             {"1->2", "2->1"} if position == 0 else {"0->1", "1->0", "1->2", "2->1"}
         )
-        if not labels or any((len(values) != 200 for values in strata.values())):
+        if not labels or any((len(values) != config["quota_per_cohort_position_transition"] for values in strata.values())):
             raise RuntimeError(f"Wrong per-carry measurement count at {key}")
         for label, local in [("macro", strata)] + [
             (label, {label: values}) for (label, values) in sorted(strata.items())
@@ -351,10 +352,11 @@ def summarize(*, run_root, manifest, config, output, make_figures=True):
         plot_summary(summary, config, destination / "figures")
         from .routing_plot import plot_routing
 
-        plot_routing(rows, route_records, destination / "figures")
+        if route_records:
+            plot_routing(rows, route_records, destination / "figures", config=config)
     audit = {
         "sources_per_stage": {stage: len(values) for (stage, values) in observed_sources.items()},
-        "positions": list(POSITIONS),
+        "positions": list(config["positions"]),
         "complete": True,
         "summary_rows": len(summary),
         "error_basin": False,
@@ -373,20 +375,22 @@ def plot_summary(summary, config, output):
     import matplotlib.pyplot as plt
 
     output.mkdir(exist_ok=True)
+    if config["model"] != "Qwen3-4B-Instruct-2507":
+        return plot_appendix(summary, config, output)
     values = {
         (r["stage"], r["position"], r["cohort"], r["condition"], r["metric"]): r
         for r in summary
         if r["carry"] == "macro"
     }
-    for p in POSITIONS:
+    for p in config["positions"]:
         (fig, axes) = plt.subplots(1, 2, figsize=(12, 4), constrained_layout=True)
         for ax, kind in zip(axes, ("attention", "mlp")):
             for cohort in ("correct", "first_error"):
                 rows = [
                     values["claim1", p, cohort, f"patch_L{layer}_{kind}", "delta_target_margin"]
-                    for layer in range(1, 37)
+                    for layer in range(1, config["architecture"]["num_hidden_layers"] + 1)
                 ]
-                x = list(range(1, 37))
+                x = list(range(1, config["architecture"]["num_hidden_layers"] + 1))
                 ax.plot(x, [r["mean"] for r in rows], label=cohort)
                 ax.fill_between(
                     x, [r["ci_low"] for r in rows], [r["ci_high"] for r in rows], alpha=0.15
@@ -470,11 +474,11 @@ def plot_summary(summary, config, output):
                             f"{direction}_L{layer}_{kind}",
                             "delta_next_gt_margin",
                         ]
-                        for layer in range(1, 37)
+                        for layer in range(1, config["architecture"]["num_hidden_layers"] + 1)
                     ]
-                    ax.plot(range(1, 37), [r["mean"] for r in rows], label=kind)
+                    ax.plot(range(1, config["architecture"]["num_hidden_layers"] + 1), [r["mean"] for r in rows], label=kind)
                     ax.fill_between(
-                        range(1, 37),
+                        range(1, config["architecture"]["num_hidden_layers"] + 1),
                         [r["ci_low"] for r in rows],
                         [r["ci_high"] for r in rows],
                         alpha=0.12,
@@ -551,4 +555,98 @@ def plot_summary(summary, config, output):
                     ax.axvline(0, color="gray", linewidth=0.6)
                     ax.set(title=f"pos{p} {cohort}", xlabel=metric)
                 fig.savefig(output / f"{name}_pos{p}_{cohort}.png", dpi=180)
+                plt.close(fig)
+
+
+def plot_appendix(summary, config, output):
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import SymLogNorm
+
+    values = {(r["stage"], r["position"], r["cohort"], r["condition"], r["metric"]): r
+              for r in summary if r["carry"] == "macro"}
+    layers = list(range(1, config["architecture"]["num_hidden_layers"] + 1))
+    directions = ("A_from_B", "B_from_A")
+
+    def line(ax, x, records, label):
+        ax.plot(x, [r["mean"] for r in records], label=label)
+        ax.fill_between(x, [r["ci_low"] for r in records],
+                        [r["ci_high"] for r in records], alpha=0.15)
+
+    for position in config["positions"]:
+        for cohort in ("first_error", "correct"):
+            def get(condition, metric="delta_next_gt_margin", stage="claim23"):
+                return values[stage, position, cohort, condition, metric]
+
+            fig, axes = plt.subplots(1, 2, figsize=(12, 4), layout="constrained")
+            for ax, direction in zip(axes, directions):
+                for kind in ("attention", "mlp"):
+                    label = "Attention / DeltaNet" if kind == "attention" else "FFN"
+                    line(ax, layers, [get(f"{direction}_L{n}_{kind}") for n in layers], label)
+                ax.set(xlabel="Layer (1-based)", ylabel="Delta next-GT margin", title=direction)
+                ax.axhline(0, color="gray", linewidth=0.6)
+                ax.legend()
+            fig.savefig(output / f"claim2_components_pos{position}_{cohort}.png", dpi=200)
+            plt.close(fig)
+
+            fig, axes = plt.subplots(1, 2, figsize=(10, 4), layout="constrained")
+            for ax, metric in zip(axes, ("next_gt_margin", "vocabulary_entropy")):
+                records = [get("baseline_" + case, metric) for case in ("A", "B", "C")]
+                y = np.array([r["mean"] for r in records])
+                err = np.maximum(0, [y - np.array([r["ci_low"] for r in records]),
+                                      np.array([r["ci_high"] for r in records]) - y])
+                ax.errorbar(range(3), y, yerr=err, fmt="o", capsize=4)
+                ax.set(xticks=range(3), xticklabels=("A", "B", "C"), ylabel=metric)
+            fig.savefig(output / f"claim3_baseline_pos{position}_{cohort}.png", dpi=200)
+            plt.close(fig)
+
+            fig, ax = plt.subplots(figsize=(7, 4), layout="constrained")
+            for kind in ("attention", "mlp"):
+                records = [get(f"patch_L{n}_{kind}", "delta_target_margin", "claim1") for n in layers]
+                line(ax, layers, records, "Attention / DeltaNet" if kind == "attention" else "FFN")
+            ax.set(xlabel="Layer (1-based)", ylabel="Delta target margin")
+            ax.legend()
+            fig.savefig(output / f"claim1_margin_pos{position}_{cohort}.png", dpi=200)
+            plt.close(fig)
+
+            route = config["claim2"]["routing_layer_one_based"]
+            if route is not None:
+                heads = range(config["architecture"]["num_attention_heads"])
+                def condition(direction, layer, head):
+                    tag = "" if layer == route else f"L{layer}_"
+                    return f"{direction}_{tag}H{head}_full_pattern"
+                matrix = np.array([[get(condition(directions[0], n, h))["mean"] -
+                                    get(condition(directions[1], n, h))["mean"]
+                                    for h in heads] for n in layers])
+                extent = max(0.1, float(np.abs(matrix).max()))
+                fig, ax = plt.subplots(figsize=(7, 6), layout="constrained")
+                im = ax.imshow(matrix, aspect="auto", origin="lower", cmap="RdBu_r",
+                               norm=SymLogNorm(0.1, vmin=-extent, vmax=extent),
+                               extent=(-0.5, len(heads) - 0.5, 0.5, len(layers) + 0.5))
+                for head in config["claim2"]["heads_zero_based"]:
+                    ax.scatter(head, route, marker="o", facecolors="none", edgecolors="black")
+                    ax.annotate(f"L{route}H{head}", (head, route), xytext=(4, 4), textcoords="offset points")
+                ax.set(xlabel="Attention head (0-based)", ylabel="Layer (1-based)", title=config["model"])
+                fig.colorbar(im, ax=ax, label="Delta margin A from B minus B from A")
+                fig.savefig(output / f"appendix_head_scan_pos{position}_{cohort}.png", dpi=220)
+                plt.close(fig)
+
+            families = (("recurrent", lambda name: "_recurrent_" in name),
+                        ("qkv", lambda name: any(t in name for t in ("_Q_", "_K_", "_V_"))),
+                        ("edge", lambda name: "_edge_H" in name))
+            for family, predicate in families:
+                conditions = sorted({key[3] for key in values
+                                     if key[:3] == ("claim23", position, cohort) and predicate(key[3])})
+                if not conditions:
+                    continue
+                fig, axes = plt.subplots(1, 2, figsize=(15, max(4, len(conditions) * 0.27)), layout="constrained")
+                for ax, metric in zip(axes, ("delta_next_gt_margin", "delta_vocabulary_entropy")):
+                    records = [get(name, metric) for name in conditions]
+                    x = np.array([r["mean"] for r in records])
+                    err = np.maximum(0, [x - np.array([r["ci_low"] for r in records]),
+                                          np.array([r["ci_high"] for r in records]) - x])
+                    ax.errorbar(x, range(len(records)), xerr=err, fmt="o", capsize=2)
+                    ax.set(yticks=range(len(records)), yticklabels=conditions, xlabel=metric)
+                    ax.tick_params(axis="y", labelsize=7)
+                    ax.axvline(0, color="gray", linewidth=0.6)
+                fig.savefig(output / f"appendix_{family}_pos{position}_{cohort}.png", dpi=200)
                 plt.close(fig)
