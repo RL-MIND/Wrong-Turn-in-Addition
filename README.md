@@ -158,14 +158,14 @@ If you find this work useful, please cite:
 ```bibtex
 @inproceedings{wrongturn2027addition,
   title     = {{A Wrong Turn in Addition: Generation, Routing, and Correction of Arithmetic Errors in LLMs}},
-  author    = {},
+  author    = {Liuyuan Wen and Haotian Zhang and Wenya Wang and Wenbin Li and Yang Gao},
   booktitle = {International Conference on Learning Representations (ICLR)},
   year      = {2027},
   url       = {}
 }
 ```
 
-The author and public-paper URL fields are intentionally left blank and will be completed when available.
+Liuyuan Wen and Haotian Zhang contributed equally. Wenbin Li is the corresponding author.
 
 ---
 
